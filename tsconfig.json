@@ -1,4 +1,6 @@
 {
+  // Relative imports name the .ts file, so that Node can run scripts/ (and the src/ they import)
+  // directly with type stripping.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -12,6 +14,8 @@
     "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "noEmit": true
   },

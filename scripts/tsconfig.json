@@ -1,0 +1,8 @@
+{
+  // Node scripts, run directly by Node.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [".", "../src"]
+}
