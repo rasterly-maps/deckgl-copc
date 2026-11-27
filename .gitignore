@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+*.local
+
+deckgl-copc implementation plan.md
