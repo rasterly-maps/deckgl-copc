@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "copc": "0.0.9",
-    "laz-perf": "0.0.7"
+    "laz-perf": "0.0.7",
+    "proj4": "^2.23.0"
   }
 }
