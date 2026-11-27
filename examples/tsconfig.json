@@ -1,0 +1,8 @@
+{
+  // Browser examples, served by Vite.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  },
+  "include": [".", "../src"]
+}
