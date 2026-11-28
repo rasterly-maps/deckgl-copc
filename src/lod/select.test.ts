@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { HierarchyNode, HierarchyPage, NodeKey } from '../copc/hierarchy.ts';
 import { DEFAULT_SELECT_OPTIONS, selectNodes } from './select.ts';
-import type { NodeGeometry } from './select.ts';
+import type { NodeGeometry, Selection } from './select.ts';
 
 const viewportAt = (zoom: number, pitch = 0) =>
   new WebMercatorViewport({ width: 800, height: 600, longitude: 0, latitude: 0, zoom, pitch });
@@ -113,6 +113,33 @@ describe('selectNodes', () => {
     expect(selected).toHaveLength(3);
     expect(selected[0]).toBe('0-0-0-0');
     expect(selected.slice(1).map(depthOf)).toEqual([1, 1]);
+  });
+
+  it('keeps refining a node refined last time until its error drops below the limit / 1.5', () => {
+    // Depth 1's points are 3.62 px apart at zoom 8.5 and 2.56 px at zoom 8: both under 4, but
+    // only zoom 8 is under 4 / 1.5.
+    const select = (zoom: number, previous?: Selection) =>
+      selectNodes(keyToNode, noPages, getNodeGeometry, viewportAt(zoom), undefined, previous);
+    const atZoom9 = select(9);
+    expect(atZoom9.refinedKeys.map(depthOf)).toEqual([0, 1, 1, 1, 1]);
+
+    expect(select(8.5).nodeKeys).toHaveLength(1 + 4);
+    expect(select(8.5, atZoom9).nodeKeys).toHaveLength(1 + 4 + 16);
+    expect(select(8, atZoom9).nodeKeys).toHaveLength(1 + 4);
+  });
+
+  it('keeps the nodes selected last time in a near tie at the point budget', () => {
+    // At zoom 9 the four depth-1 nodes are equally important, and the budget takes two.
+    const options = { ...DEFAULT_SELECT_OPTIONS, pointBudget: 2500 };
+    const select = (previous?: Selection) =>
+      selectNodes(keyToNode, noPages, getNodeGeometry, viewportAt(9), options, previous).nodeKeys;
+    const first = select();
+    const others = ['1-0-0-0', '1-0-1-0', '1-1-0-0', '1-1-1-0'].filter(
+      (key) => !first.includes(key),
+    );
+    const previous = { nodeKeys: ['0-0-0-0', ...others], pageKeys: [], refinedKeys: ['0-0-0-0'] };
+
+    expect(select(previous)).toEqual(['0-0-0-0', ...others]);
   });
 
   it('stops at maxNodes', () => {

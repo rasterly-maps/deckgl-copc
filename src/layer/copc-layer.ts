@@ -21,7 +21,7 @@ import { createCrs, projectNodeGeometry } from '../copc/project.ts';
 import type { Crs } from '../copc/project.ts';
 import { Loader } from '../lod/loader.ts';
 import { DEFAULT_SELECT_OPTIONS, selectNodes } from '../lod/select.ts';
-import type { NodeGeometry } from '../lod/select.ts';
+import type { NodeGeometry, Selection } from '../lod/select.ts';
 import { colorPoints } from './colors.ts';
 import type { ColorBy } from './colors.ts';
 import { pickPoint } from './pick.ts';
@@ -58,7 +58,7 @@ interface OpenFile {
 
 type CopcLayerState = {
   file?: OpenFile;
-  selectedKeys?: NodeKey[];
+  selection?: Selection;
   nodeToColors: WeakMap<LoadedNode, Uint8ClampedArray>;
 };
 
@@ -157,7 +157,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       }
       return geometry;
     };
-    const { nodeKeys: selectedKeys, pageKeys } = selectNodes(
+    const selection = selectNodes(
       hierarchy.keyToNode,
       hierarchy.keyToPendingPage,
       getNodeGeometry,
@@ -167,10 +167,12 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
         maxScreenSpaceError: this.props.maxScreenSpaceError ?? 2 * this.props.pointSize,
         pointBudget: this.props.pointBudget,
       },
+      this.state.selection,
     );
-    this.setState({ selectedKeys });
+    const { nodeKeys, pageKeys } = selection;
+    this.setState({ selection });
     loader.maxLoadedPoints = MAX_LOADED_POINTS_FACTOR * this.props.pointBudget;
-    loader.request(selectedKeys);
+    loader.request(nodeKeys);
 
     // Pages are small and every node below them waits on them, so they load right away.
     for (const key of pageKeys) {
@@ -188,11 +190,11 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
 
     let pointCount = 0;
     let loadedCount = 0;
-    for (const key of selectedKeys) {
+    for (const key of nodeKeys) {
       pointCount += hierarchy.keyToNode.get(key)?.pointCount ?? 0;
       if (loader.keyToLoadedNode.has(key)) loadedCount++;
     }
-    this.props.onSelect?.({ keys: selectedKeys, pointCount, loadedCount });
+    this.props.onSelect?.({ keys: nodeKeys, pointCount, loadedCount });
   }
 
   override getPickingInfo({ info, sourceLayer }: GetPickingInfoParams): PickingInfo {
@@ -212,10 +214,10 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
 
   /** One layer per selected node that has loaded. */
   private _renderNodes(): PointCloudLayer[] {
-    const { file, selectedKeys } = this.state;
-    if (file === undefined || selectedKeys === undefined) return [];
+    const { file, selection } = this.state;
+    if (file === undefined || selection === undefined) return [];
 
-    return selectedKeys.flatMap((key) => {
+    return selection.nodeKeys.flatMap((key) => {
       const node = file.loader.keyToLoadedNode.get(key);
       return node === undefined ? [] : [this._renderNode(key, node, file)];
     });
@@ -246,11 +248,11 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
   }
 
   private _renderNodeBoxes(): LineLayer<Edge> | null {
-    const { file, selectedKeys } = this.state;
-    if (!this.props.showNodeBoxes || file === undefined || selectedKeys === undefined) return null;
+    const { file, selection } = this.state;
+    if (!this.props.showNodeBoxes || file === undefined || selection === undefined) return null;
 
     const { crs, copc } = file;
-    const edges = selectedKeys.flatMap((key) =>
+    const edges = selection.nodeKeys.flatMap((key) =>
       cellEdges(crs, Bounds.stepTo(copc.info.cube, Key.parse(key))),
     );
     const subLayerProps = this.getSubLayerProps({ id: 'node-boxes' }) as LineLayerProps<Edge>;
