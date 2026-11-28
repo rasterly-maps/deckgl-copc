@@ -2,26 +2,29 @@ import { CompositeLayer } from '@deck.gl/core';
 import type {
   CompositeLayerProps,
   DefaultProps,
+  GetPickingInfoParams,
   Layer,
   Material,
+  PickingInfo,
   UpdateParameters,
 } from '@deck.gl/core';
 import { LineLayer, PointCloudLayer } from '@deck.gl/layers';
 import type { LineLayerProps, PointCloudLayerProps } from '@deck.gl/layers';
 import { Bounds, Copc, Key } from 'copc';
 import { createLazPerf } from 'laz-perf';
-import type { LazPerf } from 'laz-perf';
 
-import { decodeNode } from '../copc/decode.ts';
 import { Hierarchy } from '../copc/hierarchy.ts';
 import type { NodeKey } from '../copc/hierarchy.ts';
-import { createCrs, projectNodeGeometry, projectPositions } from '../copc/project.ts';
+import { loadNode } from '../copc/load.ts';
+import type { LoadedNode } from '../copc/load.ts';
+import { createCrs, projectNodeGeometry } from '../copc/project.ts';
 import type { Crs } from '../copc/project.ts';
 import { Loader } from '../lod/loader.ts';
 import { DEFAULT_SELECT_OPTIONS, selectNodes } from '../lod/select.ts';
 import type { NodeGeometry } from '../lod/select.ts';
 import { colorPoints } from './colors.ts';
-import type { ColorBy, ColorSource } from './colors.ts';
+import type { ColorBy } from './colors.ts';
+import { pickPoint } from './pick.ts';
 
 // Loaded nodes kept for when the view comes back to them, in point budgets. About 20 bytes a point
 // with colours, so about 60 MB at the default budget.
@@ -43,14 +46,12 @@ interface _CopcLayerProps {
 
 export type CopcLayerProps = _CopcLayerProps & CompositeLayerProps;
 
-type ProjectedNode = ColorSource;
-
 interface OpenFile {
   copc: Copc;
   crs: Crs;
   hierarchy: Hierarchy;
   keyToNodeGeometry: Map<NodeKey, NodeGeometry>;
-  loader: Loader<ProjectedNode>;
+  loader: Loader<LoadedNode>;
   requestedPageKeys: Set<NodeKey>;
   elevationRange: [number, number]; // metres
 }
@@ -58,13 +59,13 @@ interface OpenFile {
 type CopcLayerState = {
   file?: OpenFile;
   selectedKeys?: NodeKey[];
-  nodeToColors: WeakMap<ProjectedNode, Uint8ClampedArray>;
+  nodeToColors: WeakMap<LoadedNode, Uint8ClampedArray>;
 };
 
 type Position = [number, number, number];
 type Edge = [Position, Position];
 
-/** Draws a COPC file: the nodes the view needs, as they load. */
+/** Draws a COPC file: the nodes the view needs, as they load. A picked point is a `PickedPoint`. */
 export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
   static override layerName = 'CopcLayer';
   static override defaultProps: DefaultProps<CopcLayerProps> = {
@@ -116,7 +117,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       Hierarchy.load(url, copc.info.rootHierarchyPage),
       createLazPerf({ locateFile: () => lazPerfWasmUrl }),
     ]);
-    const loader = new Loader<ProjectedNode>(
+    const loader = new Loader<LoadedNode>(
       (key) => loadNode(url, copc, crs, hierarchy, lazPerf, key),
       () => {
         this._selectNodes();
@@ -192,6 +193,16 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     this.props.onSelect?.({ keys: selectedKeys, pointCount, loadedCount });
   }
 
+  override getPickingInfo({ info, sourceLayer }: GetPickingInfoParams): PickingInfo {
+    // A node's layer id is this layer's id, a dash and the node's key.
+    const key = sourceLayer?.id.slice(this.id.length + 1);
+    const node = key === undefined ? undefined : this.state.file?.loader.keyToLoadedNode.get(key);
+    if (key !== undefined && node !== undefined && info.index >= 0) {
+      info.object = pickPoint(key, node, info.index);
+    }
+    return info;
+  }
+
   renderLayers(): Layer[] {
     const boxes = this._renderNodeBoxes();
     return boxes === null ? this._renderNodes() : [...this._renderNodes(), boxes];
@@ -208,7 +219,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     });
   }
 
-  private _renderNode(key: NodeKey, node: ProjectedNode, file: OpenFile): PointCloudLayer {
+  private _renderNode(key: NodeKey, node: LoadedNode, file: OpenFile): PointCloudLayer {
     const { nodeToColors } = this.state;
     let colors = nodeToColors.get(node);
     if (colors === undefined) {
@@ -246,31 +257,9 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       getSourcePosition: ([source]) => source,
       getTargetPosition: ([, target]) => target,
       getColor: [255, 0, 128],
+      pickable: false,
     });
   }
-}
-
-/** Fetches, decodes and projects a node's points. */
-async function loadNode(
-  url: string,
-  copc: Copc,
-  crs: Crs,
-  hierarchy: Hierarchy,
-  lazPerf: LazPerf,
-  key: NodeKey,
-): Promise<ProjectedNode> {
-  const node = hierarchy.keyToNode.get(key);
-  if (node === undefined) {
-    throw new Error(`${key}: no such node`);
-  }
-
-  const compressed = await Copc.loadCompressedPointDataBuffer(url, node);
-  const decoded = await decodeNode(copc, node, compressed, lazPerf);
-  const { pointCount, positions, colors, intensities, classifications } = decoded;
-  const { origin, offsets } = projectPositions(crs, positions);
-  const rgb = colors === null ? null : Uint8ClampedArray.from(colors, (value) => value >> 8);
-
-  return { pointCount, origin, offsets, rgb, intensities, classifications };
 }
 
 /**

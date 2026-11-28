@@ -37,31 +37,31 @@ function createLoader(maxLoadedPoints = Infinity) {
 }
 
 describe('Loader', () => {
-  it('runs at most 4 requests, most important first', () => {
+  it('runs at most 6 requests, most important first', () => {
     const { loader, requestedKeys } = createLoader();
-    loader.request(['a', 'b', 'c', 'd', 'e', 'f']);
+    loader.request(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
 
-    expect(requestedKeys).toEqual(['a', 'b', 'c', 'd']);
+    expect(requestedKeys).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
 
   it('keeps a loaded node and starts the next request', async () => {
     const { loader, requestedKeys, loadedKeys, finish } = createLoader();
-    loader.request(['a', 'b', 'c', 'd', 'e', 'f']);
+    loader.request(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
     await finish('b');
 
     expect(loader.keyToLoadedNode.get('b')).toEqual({ key: 'b', pointCount: 1 });
     expect(loadedKeys).toEqual(['b']);
-    expect(requestedKeys).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(requestedKeys).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
   });
 
   it('drops queued nodes that are no longer requested, but finishes running ones', async () => {
     const { loader, requestedKeys, finish } = createLoader();
-    loader.request(['a', 'b', 'c', 'd', 'e', 'f']);
-    loader.request(['f', 'a']);
+    loader.request(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+    loader.request(['h', 'a']);
     await finish('c');
 
     expect(loader.keyToLoadedNode.has('c')).toBe(true);
-    expect(requestedKeys).toEqual(['a', 'b', 'c', 'd', 'f']);
+    expect(requestedKeys).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'h']);
   });
 
   it('never requests a node twice', async () => {

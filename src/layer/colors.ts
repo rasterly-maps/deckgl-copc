@@ -1,14 +1,6 @@
-export type ColorBy = 'rgb' | 'intensity' | 'classification' | 'elevation';
+import type { LoadedNode } from '../copc/load.ts';
 
-/** The point fields a colour can come from. Elevation is `origin[2]` plus the z offset, in metres. */
-export interface ColorSource {
-  pointCount: number;
-  origin: [number, number, number];
-  offsets: Float32Array;
-  rgb: Uint8ClampedArray | null;
-  intensities: Uint16Array;
-  classifications: Uint8Array;
-}
+export type ColorBy = 'rgb' | 'intensity' | 'classification' | 'elevation';
 
 type Rgb = readonly [number, number, number];
 
@@ -54,11 +46,11 @@ const VIRIDIS = viridisTable();
  * falls back to elevation when the file has no colours.
  */
 export function colorPoints(
-  source: ColorSource,
+  node: LoadedNode,
   colorBy: ColorBy,
   [minElevation, maxElevation]: [number, number],
 ): Uint8ClampedArray {
-  const { pointCount, origin, offsets, rgb, intensities, classifications } = source;
+  const { pointCount, origin, offsets, rgb, intensities, classifications } = node;
   if (colorBy === 'rgb' && rgb !== null) return rgb;
 
   const colors = new Uint8ClampedArray(pointCount * 3);

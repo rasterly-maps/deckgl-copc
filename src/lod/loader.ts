@@ -22,7 +22,7 @@ export class Loader<T extends { pointCount: number }> {
     loadNode: (key: NodeKey) => Promise<T>,
     onNodeLoaded: (key: NodeKey) => void,
     maxLoadedPoints: number,
-    maxRequests = 4,
+    maxRequests = 6,
   ) {
     this._loadNode = loadNode;
     this._onNodeLoaded = onNodeLoaded;
