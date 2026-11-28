@@ -1,6 +1,8 @@
+import { WebMercatorViewport } from '@deck.gl/core';
+import type { Bounds } from 'copc';
 import { describe, expect, test } from 'vitest';
 
-import { createCrs, projectPositions } from './project.ts';
+import { createCrs, projectNodeGeometry, projectPositions } from './project.ts';
 
 const AUTZEN_WKT =
   'COMPD_CS["NAD83 / Oregon GIC Lambert (ft) + NAVD88 height (ftUS)",PROJCS["NAD83 / Oregon GIC Lambert (ft)",GEOGCS["NAD83",DATUM["North_American_Datum_1983",SPHEROID["GRS 1980",6378137,298.257222101,AUTHORITY["EPSG","7019"]],AUTHORITY["EPSG","6269"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4269"]],PROJECTION["Lambert_Conformal_Conic_2SP"],PARAMETER["latitude_of_origin",41.75],PARAMETER["central_meridian",-120.5],PARAMETER["standard_parallel_1",43],PARAMETER["standard_parallel_2",45.5],PARAMETER["false_easting",1312335.958],PARAMETER["false_northing",0],UNIT["foot",0.3048,AUTHORITY["EPSG","9002"]],AXIS["Easting",EAST],AXIS["Northing",NORTH],AUTHORITY["EPSG","2992"]],VERT_CS["NAVD88 height (ftUS)",VERT_DATUM["North American Vertical Datum 1988",2005,AUTHORITY["EPSG","5103"]],UNIT["US survey foot",0.304800609601219,AUTHORITY["EPSG","9003"]],AXIS["Gravity-related height",UP],AUTHORITY["EPSG","6360"]]]';
@@ -61,5 +63,52 @@ describe('projectPositions', () => {
 
     expect(origin).toEqual([0, 0, 0]);
     expect(offsets.length).toBe(0);
+  });
+});
+
+describe('projectNodeGeometry', () => {
+  const crs = createCrs(AUTZEN_WKT);
+  // A cube around Autzen stadium, in feet, with points 50 ft apart at the root.
+  const info = { cube: [635000, 848000, 0, 640000, 853000, 5000] as Bounds, spacing: 50 };
+
+  test("the root's box is its cube's corners in deck's common space", () => {
+    const { box, spacing } = projectNodeGeometry(crs, info, '0-0-0-0');
+
+    // deck scales heights at the view's latitude, so centre the view on the cube.
+    const [longitude, latitude] = crs.toLngLat(637500, 850500);
+    const viewport = new WebMercatorViewport({ width: 100, height: 100, longitude, latitude });
+    const project = (x: number, y: number, z: number) =>
+      viewport.projectPosition([...crs.toLngLat(x, y), z * 0.3048]);
+    const corners = [
+      project(635000, 848000, 0),
+      project(640000, 848000, 0),
+      project(635000, 853000, 0),
+      project(640000, 853000, 0),
+    ];
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    const [, , topZ] = project(637500, 850500, 5000);
+
+    expect(box[0]).toBeCloseTo(Math.min(...xs), 9);
+    expect(box[1]).toBeCloseTo(Math.min(...ys), 9);
+    expect(box[2]).toBe(0);
+    expect(box[3]).toBeCloseTo(Math.max(...xs), 9);
+    expect(box[4]).toBeCloseTo(Math.max(...ys), 9);
+    expect(box[5]).toBeCloseTo(topZ, 9);
+    expect(spacing).toBeCloseTo((topZ / 5000) * 50, 12);
+  });
+
+  test("a child's box is inside its parent's, with half the spacing", () => {
+    const parent = projectNodeGeometry(crs, info, '0-0-0-0');
+    const child = projectNodeGeometry(crs, info, '1-1-0-1');
+
+    const [minX, minY, minZ, maxX, maxY, maxZ] = child.box;
+    expect(minX).toBeGreaterThanOrEqual(parent.box[0]);
+    expect(minY).toBeGreaterThanOrEqual(parent.box[1]);
+    expect(minZ).toBeGreaterThanOrEqual(parent.box[2]);
+    expect(maxX).toBeLessThanOrEqual(parent.box[3]);
+    expect(maxY).toBeLessThanOrEqual(parent.box[4]);
+    expect(maxZ).toBeLessThanOrEqual(parent.box[5]);
+    expect(child.spacing / parent.spacing).toBeCloseTo(0.5, 3);
   });
 });

@@ -41,7 +41,7 @@ interface Plane {
  * next, so the limits cut the least important nodes. Nodes missing from `keyToNode` (in pages that
  * haven't loaded) are skipped.
  */
-export function select(
+export function selectNodes(
   keyToNode: ReadonlyMap<NodeKey, HierarchyNode>,
   getNodeGeometry: (key: NodeKey) => NodeGeometry,
   viewport: Viewport,

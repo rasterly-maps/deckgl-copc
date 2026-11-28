@@ -1,4 +1,4 @@
-// Draws Autzen with CopcLayer on a MapLibre map.
+// Draws Autzen with CopcLayer on a MapLibre map, with the selected nodes' boxes.
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import lazPerfWasmUrl from 'laz-perf/lib/web/laz-perf.wasm?url';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
@@ -18,11 +18,17 @@ const map = new MapLibreMap({
   zoom: 1,
 });
 
+const stats = document.getElementById('stats') as HTMLDivElement;
+
 const layer = new CopcLayer({
   id: 'autzen',
   url: AUTZEN_URL,
   lazPerfWasmUrl,
   onLoad: ({ bounds }) => map.fitBounds(bounds, { padding: 40, animate: false }),
+  showNodeBoxes: true,
+  onSelect: ({ keys, pointCount }) => {
+    stats.textContent = `${String(keys.length)} nodes, ${pointCount.toLocaleString()} points selected`;
+  },
 });
 
 map.addControl(new MapLibreOverlay({ interleaved: true, layers: [layer] }));

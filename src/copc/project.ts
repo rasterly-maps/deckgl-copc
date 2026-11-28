@@ -1,4 +1,10 @@
+import { lngLatToWorld, unitsPerMeter } from '@math.gl/web-mercator';
+import { Bounds, Key } from 'copc';
+import type { Info as CopcInfo } from 'copc';
 import proj4 from 'proj4';
+
+import type { NodeGeometry } from '../lod/select.ts';
+import type { NodeKey } from './hierarchy.ts';
 
 export interface Crs {
   toLngLat: (x: number, y: number) => [number, number];
@@ -56,4 +62,39 @@ export function projectPositions(crs: Crs, positions: Float64Array): ProjectedPo
     offsets[i + 2] = at(i + 2) * metersPerUnit - originZ;
   }
   return { origin: [originLng, originLat, originZ], offsets };
+}
+
+/**
+ * A node's box and point spacing in deck's common space, from its octree cell. Heights and spacing
+ * are scaled at the cell's latitude rather than the view's, so the result can be cached.
+ */
+export function projectNodeGeometry(
+  crs: Crs,
+  { cube, spacing }: Pick<CopcInfo, 'cube' | 'spacing'>,
+  key: NodeKey,
+): NodeGeometry {
+  const parsedKey = Key.parse(key);
+  const [minX, minY, minZ, maxX, maxY, maxZ] = Bounds.stepTo(cube, parsedKey);
+  const [, latitude] = crs.toLngLat((minX + maxX) / 2, (minY + maxY) / 2);
+  const commonPerUnit = crs.metersPerUnit * unitsPerMeter(latitude);
+
+  const corners = [
+    lngLatToWorld(crs.toLngLat(minX, minY)),
+    lngLatToWorld(crs.toLngLat(maxX, minY)),
+    lngLatToWorld(crs.toLngLat(minX, maxY)),
+    lngLatToWorld(crs.toLngLat(maxX, maxY)),
+  ];
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  return {
+    box: [
+      Math.min(...xs),
+      Math.min(...ys),
+      minZ * commonPerUnit,
+      Math.max(...xs),
+      Math.max(...ys),
+      maxZ * commonPerUnit,
+    ],
+    spacing: (spacing / 2 ** parsedKey[0]) * commonPerUnit,
+  };
 }
