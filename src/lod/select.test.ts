@@ -2,7 +2,7 @@ import { WebMercatorViewport } from '@deck.gl/core';
 import { Bounds, Key } from 'copc';
 import { describe, expect, it } from 'vitest';
 
-import type { HierarchyNode, NodeKey } from '../copc/hierarchy.ts';
+import type { HierarchyNode, HierarchyPage, NodeKey } from '../copc/hierarchy.ts';
 import { DEFAULT_SELECT_OPTIONS, selectNodes } from './select.ts';
 import type { NodeGeometry } from './select.ts';
 
@@ -22,6 +22,14 @@ const getNodeGeometry = (key: NodeKey): NodeGeometry => {
 
 const depthOf = (key: NodeKey) => Key.parse(key)[0];
 
+/** True if `key` is `top` or below it. */
+function isUnder(key: NodeKey, top: NodeKey): boolean {
+  const [d, x, y, z] = Key.parse(key);
+  const [topD, topX, topY, topZ] = Key.parse(top);
+  const shift = d - topD;
+  return shift >= 0 && x >> shift === topX && y >> shift === topY && z >> shift === topZ;
+}
+
 /** Every node down to `maxDepth` (z = 0 only, as the data is flat), each with 1000 points. */
 function quadtree(maxDepth: number): Map<NodeKey, HierarchyNode> {
   const keyToNode = new Map<NodeKey, HierarchyNode>();
@@ -40,16 +48,18 @@ function quadtree(maxDepth: number): Map<NodeKey, HierarchyNode> {
 }
 
 const keyToNode = quadtree(6);
+const noPages = new Map<NodeKey, HierarchyPage>();
 
 describe('selectNodes', () => {
   it('selects only the root when its points are close enough on screen', () => {
     // Zoom 6: the root's points are 1.28 px apart.
-    expect(selectNodes(keyToNode, getNodeGeometry, viewportAt(6))).toEqual(['0-0-0-0']);
+    const { nodeKeys } = selectNodes(keyToNode, noPages, getNodeGeometry, viewportAt(6));
+    expect(nodeKeys).toEqual(['0-0-0-0']);
   });
 
   it('refines while points are more than maxScreenSpaceError apart', () => {
     // Zoom 9: 10.24 px at depth 0, 5.12 px at depth 1 and 2.56 px at depth 2, so depths 0 to 2.
-    const selected = selectNodes(keyToNode, getNodeGeometry, viewportAt(9));
+    const selected = selectNodes(keyToNode, noPages, getNodeGeometry, viewportAt(9)).nodeKeys;
     expect(selected).toHaveLength(1 + 4 + 16);
     expect(selected[0]).toBe('0-0-0-0');
     expect(Math.max(...selected.map(depthOf))).toBe(2);
@@ -66,7 +76,7 @@ describe('selectNodes', () => {
       return x0 < maxX && x1 > minX && y0 < maxY && y1 > minY;
     };
 
-    const depth4 = selectNodes(keyToNode, getNodeGeometry, viewport).filter(
+    const depth4 = selectNodes(keyToNode, noPages, getNodeGeometry, viewport).nodeKeys.filter(
       (key) => depthOf(key) === 4,
     );
     const expected = [...keyToNode.keys()].filter((key) => depthOf(key) === 4 && inView(key));
@@ -77,7 +87,12 @@ describe('selectNodes', () => {
   it('refines nodes near the camera further than nodes far away', () => {
     // Pitched, the camera is south of the square looking north. At zoom 10.6, depth 3's points
     // are 3.9 px apart at the centre of the view: under the limit, but not by much.
-    const selected = selectNodes(keyToNode, getNodeGeometry, viewportAt(10.6, 60));
+    const selected = selectNodes(
+      keyToNode,
+      noPages,
+      getNodeGeometry,
+      viewportAt(10.6, 60),
+    ).nodeKeys;
     const maxDepth = (keys: NodeKey[]) => Math.max(...keys.map(depthOf));
     const isSouth = (key: NodeKey) => getNodeGeometry(key).box[4] <= CY;
     expect(maxDepth(selected.filter(isSouth))).toBeGreaterThan(
@@ -87,7 +102,13 @@ describe('selectNodes', () => {
 
   it('stops at the point budget, keeping the most important nodes', () => {
     const options = { ...DEFAULT_SELECT_OPTIONS, pointBudget: 2500 };
-    const selected = selectNodes(keyToNode, getNodeGeometry, viewportAt(9), options);
+    const selected = selectNodes(
+      keyToNode,
+      noPages,
+      getNodeGeometry,
+      viewportAt(9),
+      options,
+    ).nodeKeys;
     // Nodes are taken while fewer than 2500 points are selected: three nodes of 1000.
     expect(selected).toHaveLength(3);
     expect(selected[0]).toBe('0-0-0-0');
@@ -96,14 +117,29 @@ describe('selectNodes', () => {
 
   it('stops at maxNodes', () => {
     const options = { ...DEFAULT_SELECT_OPTIONS, maxNodes: 5 };
-    expect(selectNodes(keyToNode, getNodeGeometry, viewportAt(9), options)).toHaveLength(5);
+    const { nodeKeys } = selectNodes(keyToNode, noPages, getNodeGeometry, viewportAt(9), options);
+    expect(nodeKeys).toHaveLength(5);
   });
 
   it('skips empty nodes but refines through them', () => {
     const withEmptyRoot = new Map(keyToNode);
     withEmptyRoot.set('0-0-0-0', { pointCount: 0, pointDataOffset: 0, pointDataLength: 0 });
-    const selected = selectNodes(withEmptyRoot, getNodeGeometry, viewportAt(9));
+    const selected = selectNodes(withEmptyRoot, noPages, getNodeGeometry, viewportAt(9)).nodeKeys;
     expect(selected).not.toContain('0-0-0-0');
     expect(selected).toHaveLength(4 + 16);
+  });
+
+  it('reports pending pages in view instead of their nodes', () => {
+    // Zoom 11 refines down to depth 4. '2-1-1-0' is in view; '2-0-0-0', in a corner, isn't.
+    const pageKeys = ['2-1-1-0', '2-0-0-0'];
+    const isInPage = (key: NodeKey) => pageKeys.some((pageKey) => isUnder(key, pageKey));
+    const withPages = new Map([...keyToNode].filter(([key]) => !isInPage(key)));
+    const keyToPendingPage = new Map(
+      pageKeys.map((key) => [key, { pageOffset: 0, pageLength: 0 }] as const),
+    );
+
+    const selection = selectNodes(withPages, keyToPendingPage, getNodeGeometry, viewportAt(11));
+    expect(selection.pageKeys).toEqual(['2-1-1-0']);
+    expect(Math.max(...selection.nodeKeys.map(depthOf))).toBe(4);
   });
 });

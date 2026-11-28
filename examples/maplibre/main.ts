@@ -1,4 +1,5 @@
-// Streams Autzen with CopcLayer on a MapLibre map, with the selected nodes' boxes.
+// Streams a COPC file with CopcLayer on a MapLibre map, with the selected nodes' boxes. Autzen by
+// default; another file with ?url=, e.g. ?url=https://hobu-lidar.s3.amazonaws.com/sofi.copc.laz
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import lazPerfWasmUrl from 'laz-perf/lib/web/laz-perf.wasm?url';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
@@ -10,6 +11,7 @@ import { CopcLayer } from '../../src/layer/copc-layer.ts';
 setWorkerUrl(maplibreWorkerUrl);
 
 const AUTZEN_URL = 'https://s3.amazonaws.com/hobu-lidar/autzen-classified.copc.laz';
+const url = new URLSearchParams(location.search).get('url') ?? AUTZEN_URL;
 
 const map = new MapLibreMap({
   container: 'map',
@@ -21,8 +23,8 @@ const map = new MapLibreMap({
 const stats = document.getElementById('stats') as HTMLDivElement;
 
 const layer = new CopcLayer({
-  id: 'autzen',
-  url: AUTZEN_URL,
+  id: 'copc',
+  url,
   lazPerfWasmUrl,
   onLoad: ({ bounds }) => map.fitBounds(bounds, { padding: 40, animate: false }),
   showNodeBoxes: true,

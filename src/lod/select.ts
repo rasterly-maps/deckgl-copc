@@ -3,7 +3,7 @@ import { Key, Step } from 'copc';
 import type { Bounds, Point } from 'copc';
 
 import { ROOT_KEY } from '../copc/hierarchy.ts';
-import type { HierarchyNode, NodeKey } from '../copc/hierarchy.ts';
+import type { HierarchyNode, HierarchyPage, NodeKey } from '../copc/hierarchy.ts';
 
 /** A node's box ([minX, minY, minZ, maxX, maxY, maxZ]) and point spacing, in deck's common space. */
 export interface NodeGeometry {
@@ -23,6 +23,12 @@ export const DEFAULT_SELECT_OPTIONS: SelectOptions = {
   maxNodes: 150,
 };
 
+/** The nodes to draw, and the pending hierarchy pages the view needs, both most important first. */
+export interface Selection {
+  nodeKeys: NodeKey[];
+  pageKeys: NodeKey[];
+}
+
 interface Candidate {
   key: NodeKey;
   node: HierarchyNode;
@@ -38,15 +44,16 @@ interface Plane {
  * Picks the nodes to draw in `viewport`, most important first. Walks down from the root, skips
  * nodes outside the view, and refines a node while its points land more than
  * `maxScreenSpaceError` pixels apart. The candidate whose points are furthest apart on screen goes
- * next, so the limits cut the least important nodes. Nodes missing from `keyToNode` (in pages that
- * haven't loaded) are skipped.
+ * next, so the limits cut the least important nodes. Where the walk reaches a page in
+ * `keyToPendingPage` that is in view, the page's key goes in `pageKeys` and its nodes are skipped.
  */
 export function selectNodes(
   keyToNode: ReadonlyMap<NodeKey, HierarchyNode>,
+  keyToPendingPage: ReadonlyMap<NodeKey, HierarchyPage>,
   getNodeGeometry: (key: NodeKey) => NodeGeometry,
   viewport: Viewport,
   options: SelectOptions = DEFAULT_SELECT_OPTIONS,
-): NodeKey[] {
+): Selection {
   const planes: Plane[] = Object.values(viewport.getFrustumPlanes());
   const [cameraX = 0, cameraY = 0, cameraZ = 0] = viewport.cameraPosition;
   const cameraPosition: Point = [cameraX, cameraY, cameraZ];
@@ -55,31 +62,37 @@ export function selectNodes(
 
   // The next candidate is the last.
   const candidates: Candidate[] = [];
+  const pageKeys: NodeKey[] = [];
   const push = (key: NodeKey) => {
     const node = keyToNode.get(key);
-    if (node === undefined) return;
+    if (node === undefined && !keyToPendingPage.has(key)) return;
     const geometry = getNodeGeometry(key);
     if (isOutside(geometry.box, planes)) return;
+    // A page lists its own top node, so the node is missing until the page loads.
+    if (node === undefined) {
+      pageKeys.push(key);
+      return;
+    }
 
     const screenSpaceError = getScreenSpaceError(geometry, cameraPosition, focalPx);
     insertCandidate(candidates, { key, node, screenSpaceError });
   };
 
-  const selected: NodeKey[] = [];
+  const nodeKeys: NodeKey[] = [];
   let pointCount = 0;
   push(ROOT_KEY);
   for (let next = candidates.pop(); next !== undefined; next = candidates.pop()) {
-    if (pointCount >= options.pointBudget || selected.length >= options.maxNodes) break;
+    if (pointCount >= options.pointBudget || nodeKeys.length >= options.maxNodes) break;
     // An empty node has nothing to draw, but its children may have points.
     if (next.node.pointCount > 0) {
-      selected.push(next.key);
+      nodeKeys.push(next.key);
       pointCount += next.node.pointCount;
     }
     if (next.screenSpaceError > options.maxScreenSpaceError) {
       for (const step of Step.list()) push(Key.toString(Key.step(next.key, step)));
     }
   }
-  return selected;
+  return { nodeKeys, pageKeys };
 }
 
 function insertCandidate(candidates: Candidate[], candidate: Candidate): void {

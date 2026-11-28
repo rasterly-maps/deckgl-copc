@@ -49,6 +49,7 @@ interface OpenFile {
   hierarchy: Hierarchy;
   keyToNodeGeometry: Map<NodeKey, NodeGeometry>;
   loader: Loader<ProjectedNode>;
+  requestedPageKeys: Set<NodeKey>;
 }
 
 type CopcLayerState = { file?: OpenFile; selectedKeys?: NodeKey[] };
@@ -100,7 +101,16 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       MAX_LOADED_POINTS,
     );
 
-    this.setState({ file: { copc, crs, hierarchy, keyToNodeGeometry: new Map(), loader } });
+    this.setState({
+      file: {
+        copc,
+        crs,
+        hierarchy,
+        keyToNodeGeometry: new Map(),
+        loader,
+        requestedPageKeys: new Set(),
+      },
+    });
     this._selectNodes();
   }
 
@@ -108,7 +118,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     const { file } = this.state;
     if (file === undefined) return;
 
-    const { copc, crs, hierarchy, keyToNodeGeometry, loader } = file;
+    const { copc, crs, hierarchy, keyToNodeGeometry, loader, requestedPageKeys } = file;
     const getNodeGeometry = (key: NodeKey) => {
       let geometry = keyToNodeGeometry.get(key);
       if (geometry === undefined) {
@@ -117,9 +127,28 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       }
       return geometry;
     };
-    const selectedKeys = selectNodes(hierarchy.keyToNode, getNodeGeometry, this.context.viewport);
+    const { nodeKeys: selectedKeys, pageKeys } = selectNodes(
+      hierarchy.keyToNode,
+      hierarchy.keyToPendingPage,
+      getNodeGeometry,
+      this.context.viewport,
+    );
     this.setState({ selectedKeys });
     loader.request(selectedKeys);
+
+    // Pages are small and every node below them waits on them, so they load right away.
+    for (const key of pageKeys) {
+      if (requestedPageKeys.has(key)) continue;
+      requestedPageKeys.add(key);
+      hierarchy.loadPage(key).then(
+        () => {
+          this._selectNodes();
+        },
+        (error: unknown) => {
+          console.error(`${key}: hierarchy page failed to load`, error);
+        },
+      );
+    }
 
     let pointCount = 0;
     let loadedCount = 0;
