@@ -7,9 +7,9 @@ import type { NodeKey } from '../copc/hierarchy.ts';
  * latest request.
  */
 export class Loader<T extends { pointCount: number }> {
+  maxLoadedPoints: number;
   private readonly _loadNode: (key: NodeKey) => Promise<T>;
   private readonly _onNodeLoaded: (key: NodeKey) => void;
-  private readonly _maxLoadedPoints: number;
   private readonly _maxRequests: number;
   // In the order the nodes were last requested, oldest first.
   private readonly _keyToLoadedNode = new Map<NodeKey, T>();
@@ -26,7 +26,7 @@ export class Loader<T extends { pointCount: number }> {
   ) {
     this._loadNode = loadNode;
     this._onNodeLoaded = onNodeLoaded;
-    this._maxLoadedPoints = maxLoadedPoints;
+    this.maxLoadedPoints = maxLoadedPoints;
     this._maxRequests = maxRequests;
   }
 
@@ -56,7 +56,7 @@ export class Loader<T extends { pointCount: number }> {
 
   private _evict(requestedKeys: Set<NodeKey>): void {
     for (const [key, node] of this._keyToLoadedNode) {
-      if (this._loadedPointCount <= this._maxLoadedPoints) return;
+      if (this._loadedPointCount <= this.maxLoadedPoints) return;
       if (requestedKeys.has(key)) continue;
       this._keyToLoadedNode.delete(key);
       this._loadedPointCount -= node.pointCount;

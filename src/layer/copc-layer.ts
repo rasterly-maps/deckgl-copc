@@ -20,9 +20,12 @@ import type { Crs } from '../copc/project.ts';
 import { Loader } from '../lod/loader.ts';
 import { DEFAULT_SELECT_OPTIONS, selectNodes } from '../lod/select.ts';
 import type { NodeGeometry } from '../lod/select.ts';
+import { colorPoints } from './colors.ts';
+import type { ColorBy, ColorSource } from './colors.ts';
 
-// Loaded nodes kept for when the view comes back to them: 16 bytes a point, so about 48 MB.
-const MAX_LOADED_POINTS = 3 * DEFAULT_SELECT_OPTIONS.pointBudget;
+// Loaded nodes kept for when the view comes back to them, in point budgets. About 20 bytes a point
+// with colours, so about 60 MB at the default budget.
+const MAX_LOADED_POINTS_FACTOR = 3;
 
 export type LngLatBounds = [[number, number], [number, number]]; // [[west, south], [east, north]]
 
@@ -32,16 +35,15 @@ interface _CopcLayerProps {
   onLoad?: ((info: { bounds: LngLatBounds }) => void) | null;
   onSelect?: ((info: { keys: NodeKey[]; pointCount: number; loadedCount: number }) => void) | null;
   showNodeBoxes?: boolean;
+  colorBy?: ColorBy;
+  pointSize?: number;
+  maxScreenSpaceError?: number | null;
+  pointBudget?: number;
 }
 
 export type CopcLayerProps = _CopcLayerProps & CompositeLayerProps;
 
-interface ProjectedNode {
-  pointCount: number;
-  origin: [number, number, number];
-  offsets: Float32Array;
-  colors: Uint8ClampedArray; // RGB
-}
+type ProjectedNode = ColorSource;
 
 interface OpenFile {
   copc: Copc;
@@ -50,9 +52,14 @@ interface OpenFile {
   keyToNodeGeometry: Map<NodeKey, NodeGeometry>;
   loader: Loader<ProjectedNode>;
   requestedPageKeys: Set<NodeKey>;
+  elevationRange: [number, number]; // metres
 }
 
-type CopcLayerState = { file?: OpenFile; selectedKeys?: NodeKey[] };
+type CopcLayerState = {
+  file?: OpenFile;
+  selectedKeys?: NodeKey[];
+  nodeToColors: WeakMap<ProjectedNode, Uint8ClampedArray>;
+};
 
 type Position = [number, number, number];
 type Edge = [Position, Position];
@@ -64,6 +71,10 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     onLoad: { type: 'function', value: null },
     onSelect: { type: 'function', value: null },
     showNodeBoxes: false,
+    colorBy: 'rgb',
+    pointSize: 2,
+    maxScreenSpaceError: null,
+    pointBudget: DEFAULT_SELECT_OPTIONS.pointBudget,
   };
 
   declare state: CopcLayerState;
@@ -72,11 +83,23 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     return changeFlags.propsOrDataChanged || changeFlags.viewportChanged;
   }
 
+  override initializeState(): void {
+    this.setState({ nodeToColors: new WeakMap() });
+  }
+
   override updateState({ props, oldProps, changeFlags }: UpdateParameters<this>): void {
     if (props.url !== oldProps.url) {
       void this._open(props.url, props.lazPerfWasmUrl);
-    } else if (changeFlags.viewportChanged) {
+    } else if (
+      changeFlags.viewportChanged ||
+      props.pointSize !== oldProps.pointSize ||
+      props.maxScreenSpaceError !== oldProps.maxScreenSpaceError ||
+      props.pointBudget !== oldProps.pointBudget
+    ) {
       this._selectNodes();
+    }
+    if (props.colorBy !== oldProps.colorBy) {
+      this.setState({ nodeToColors: new WeakMap() });
     }
   }
 
@@ -98,7 +121,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       () => {
         this._selectNodes();
       },
-      MAX_LOADED_POINTS,
+      MAX_LOADED_POINTS_FACTOR * this.props.pointBudget,
     );
 
     this.setState({
@@ -109,6 +132,10 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
         keyToNodeGeometry: new Map(),
         loader,
         requestedPageKeys: new Set(),
+        elevationRange: [
+          copc.header.min[2] * crs.metersPerUnit,
+          copc.header.max[2] * crs.metersPerUnit,
+        ],
       },
     });
     this._selectNodes();
@@ -132,8 +159,14 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       hierarchy.keyToPendingPage,
       getNodeGeometry,
       this.context.viewport,
+      {
+        ...DEFAULT_SELECT_OPTIONS,
+        maxScreenSpaceError: this.props.maxScreenSpaceError ?? 2 * this.props.pointSize,
+        pointBudget: this.props.pointBudget,
+      },
     );
     this.setState({ selectedKeys });
+    loader.maxLoadedPoints = MAX_LOADED_POINTS_FACTOR * this.props.pointBudget;
     loader.request(selectedKeys);
 
     // Pages are small and every node below them waits on them, so they load right away.
@@ -171,23 +204,30 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
 
     return selectedKeys.flatMap((key) => {
       const node = file.loader.keyToLoadedNode.get(key);
-      return node === undefined ? [] : [this._renderNode(key, node)];
+      return node === undefined ? [] : [this._renderNode(key, node, file)];
     });
   }
 
-  private _renderNode(key: NodeKey, node: ProjectedNode): PointCloudLayer {
+  private _renderNode(key: NodeKey, node: ProjectedNode, file: OpenFile): PointCloudLayer {
+    const { nodeToColors } = this.state;
+    let colors = nodeToColors.get(node);
+    if (colors === undefined) {
+      colors = colorPoints(node, this.props.colorBy, file.elevationRange);
+      nodeToColors.set(node, colors);
+    }
+
     const subLayerProps = this.getSubLayerProps({ id: key }) as PointCloudLayerProps;
     return new PointCloudLayer(subLayerProps, {
       data: {
         length: node.pointCount,
         attributes: {
           getPosition: { value: node.offsets, size: 3 },
-          getColor: { value: node.colors, size: 3 },
+          getColor: { value: colors, size: 3 },
         },
       },
       coordinateSystem: 'lnglat-offsets',
       coordinateOrigin: node.origin,
-      pointSize: 2,
+      pointSize: this.props.pointSize,
       material: { unlit: true } as Material,
     });
   }
@@ -225,13 +265,12 @@ async function loadNode(
   }
 
   const compressed = await Copc.loadCompressedPointDataBuffer(url, node);
-  const { pointCount, positions, colors } = await decodeNode(copc, node, compressed, lazPerf);
+  const decoded = await decodeNode(copc, node, compressed, lazPerf);
+  const { pointCount, positions, colors, intensities, classifications } = decoded;
   const { origin, offsets } = projectPositions(crs, positions);
+  const rgb = colors === null ? null : Uint8ClampedArray.from(colors, (value) => value >> 8);
 
-  const colors8 = new Uint8ClampedArray(pointCount * 3).fill(255);
-  if (colors !== null) colors.forEach((value, i) => (colors8[i] = value >> 8));
-
-  return { pointCount, origin, offsets, colors: colors8 };
+  return { pointCount, origin, offsets, rgb, intensities, classifications };
 }
 
 /**

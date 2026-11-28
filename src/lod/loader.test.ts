@@ -120,4 +120,15 @@ describe('Loader', () => {
     loader.request(['a']);
     expect(requestedKeys).toEqual(['a', 'b', 'a']);
   });
+
+  it('applies a new maxLoadedPoints on the next request', async () => {
+    const { loader, finish, loadedNodeKeys } = createLoader(2);
+    loader.request(['a', 'b']);
+    await finish('a');
+    await finish('b');
+    loader.maxLoadedPoints = 1;
+    loader.request(['b']);
+
+    expect(loadedNodeKeys()).toEqual(['b']);
+  });
 });
