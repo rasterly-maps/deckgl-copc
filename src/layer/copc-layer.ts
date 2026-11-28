@@ -117,10 +117,12 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       Hierarchy.load(url, copc.info.rootHierarchyPage),
       createLazPerf({ locateFile: () => lazPerfWasmUrl }),
     ]);
+    // deck makes a new layer for every new set of props and moves the state to it, so async
+    // callbacks go to the current layer: `this` may be an old one, with old props.
     const loader = new Loader<LoadedNode>(
       (key) => loadNode(url, copc, crs, hierarchy, lazPerf, key),
       () => {
-        this._selectNodes();
+        this.internalState?.layer?._selectNodes();
       },
       MAX_LOADED_POINTS_FACTOR * this.props.pointBudget,
     );
@@ -176,7 +178,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       requestedPageKeys.add(key);
       hierarchy.loadPage(key).then(
         () => {
-          this._selectNodes();
+          this.internalState?.layer?._selectNodes();
         },
         (error: unknown) => {
           console.error(`${key}: hierarchy page failed to load`, error);
