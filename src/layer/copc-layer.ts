@@ -18,8 +18,11 @@ import type { NodeKey } from '../copc/hierarchy.ts';
 import { createCrs, projectNodeGeometry, projectPositions } from '../copc/project.ts';
 import type { Crs } from '../copc/project.ts';
 import { Loader } from '../lod/loader.ts';
-import { selectNodes } from '../lod/select.ts';
+import { DEFAULT_SELECT_OPTIONS, selectNodes } from '../lod/select.ts';
 import type { NodeGeometry } from '../lod/select.ts';
+
+// Loaded nodes kept for when the view comes back to them: 16 bytes a point, so about 48 MB.
+const MAX_LOADED_POINTS = 3 * DEFAULT_SELECT_OPTIONS.pointBudget;
 
 export type LngLatBounds = [[number, number], [number, number]]; // [[west, south], [east, north]]
 
@@ -94,6 +97,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       () => {
         this._selectNodes();
       },
+      MAX_LOADED_POINTS,
     );
 
     this.setState({ file: { copc, crs, hierarchy, keyToNodeGeometry: new Map(), loader } });
