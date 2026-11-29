@@ -1,7 +1,6 @@
 import { Copc } from 'copc';
-import type { LazPerf } from 'laz-perf';
 
-import { decodeNode } from './decode.ts';
+import type { DecodePool } from './decode-pool.ts';
 import type { Hierarchy, NodeKey } from './hierarchy.ts';
 import { projectPositions } from './project.ts';
 import type { Crs } from './project.ts';
@@ -16,13 +15,13 @@ export interface LoadedNode {
   classifications: Uint8Array;
 }
 
-/** Fetches, decodes and projects a node's points. */
+/** Fetches a node's points, decodes them in a worker and projects them. */
 export async function loadNode(
   url: string,
   copc: Copc,
   crs: Crs,
   hierarchy: Hierarchy,
-  lazPerf: LazPerf,
+  decodePool: DecodePool,
   key: NodeKey,
 ): Promise<LoadedNode> {
   const node = hierarchy.keyToNode.get(key);
@@ -31,7 +30,7 @@ export async function loadNode(
   }
 
   const compressed = await Copc.loadCompressedPointDataBuffer(url, node);
-  const decoded = await decodeNode(copc, node, compressed, lazPerf);
+  const decoded = await decodePool.decode(copc, node, compressed);
   const { pointCount, positions, colors, intensities, classifications } = decoded;
   const { origin, offsets } = projectPositions(crs, positions);
   const rgb = colors === null ? null : Uint8ClampedArray.from(colors, (value) => value >> 8);

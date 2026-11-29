@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "@math.gl/web-mercator": "4.1.1",
+    "comlink": "4.4.2",
     "copc": "0.0.9",
     "laz-perf": "0.0.7",
     "proj4": "^2.23.0"

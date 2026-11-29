@@ -12,8 +12,8 @@ import type {
 import { LineLayer, PointCloudLayer } from '@deck.gl/layers';
 import type { LineLayerProps, PointCloudLayerProps } from '@deck.gl/layers';
 import { Bounds, Copc, Key } from 'copc';
-import { createLazPerf } from 'laz-perf';
 
+import { DecodePool } from '../copc/decode-pool.ts';
 import { Hierarchy, ROOT_KEY } from '../copc/hierarchy.ts';
 import type { NodeKey } from '../copc/hierarchy.ts';
 import { loadNode } from '../copc/load.ts';
@@ -54,6 +54,7 @@ interface OpenFile {
   copc: Copc;
   crs: Crs;
   hierarchy: Hierarchy;
+  decodePool: DecodePool;
   keyToNodeGeometry: Map<NodeKey, NodeGeometry>;
   loader: Loader<LoadedNode>;
   requestedPageKeys: Set<NodeKey>;
@@ -133,7 +134,10 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     openFile(url, lazPerfWasmUrl, signal, () => this._currentLayer(signal)?._selectNodes()).then(
       (file) => {
         const layer = this._currentLayer(signal);
-        if (layer === null) return;
+        if (layer === null) {
+          file.decodePool.terminate();
+          return;
+        }
         layer.setState({ file });
         const { crs, copc } = file;
         const bounds = lngLatBounds(crs, copc.header.min, copc.header.max);
@@ -150,6 +154,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
   private _close(): void {
     this.state.abortController.abort();
     this.state.file?.loader.request([]);
+    this.state.file?.decodePool.terminate();
     this.setState({ file: undefined, selection: undefined });
   }
 
@@ -347,13 +352,11 @@ async function openFile(
   }
 
   const crs = createCrs(copc.wkt);
-  const [hierarchy, lazPerf] = await Promise.all([
-    Hierarchy.load(url, copc.info.rootHierarchyPage),
-    createLazPerf({ locateFile: () => lazPerfWasmUrl }),
-  ]);
+  const hierarchy = await Hierarchy.load(url, copc.info.rootHierarchyPage);
+  const decodePool = new DecodePool(lazPerfWasmUrl);
   // `_selectNodes` sets `maxLoadedPoints` before every request.
   const loader = new Loader<LoadedNode>(
-    (key) => loadNode(url, copc, crs, hierarchy, lazPerf, key),
+    (key) => loadNode(url, copc, crs, hierarchy, decodePool, key),
     onNodeLoaded,
     Infinity,
   );
@@ -361,6 +364,7 @@ async function openFile(
     copc,
     crs,
     hierarchy,
+    decodePool,
     keyToNodeGeometry: new Map(),
     loader,
     requestedPageKeys: new Set(),

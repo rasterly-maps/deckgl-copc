@@ -178,6 +178,9 @@ importers:
       '@math.gl/web-mercator':
         specifier: 4.1.1
         version: 4.1.1
+      comlink:
+        specifier: 4.4.2
+        version: 4.4.2
       copc:
         specifier: 0.0.9
         version: 0.0.9
@@ -722,6 +725,9 @@ packages:
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
+
+  comlink@4.4.2:
+    resolution: {integrity: sha512-OxGdvBmJuNKSCMO4NTl1L47VRp6xn2wG4F/2hYzB6tiCb709otOxtEYCSvK80PtjODfXXZu8ds+Nw5kVCjqd2g==}
 
   copc@0.0.9:
     resolution: {integrity: sha512-10wWYz05hRuJ2um30fxCzumJzkBZUxMft2y7FGCv4RQfdA5gG22mKqb9VspEpXOdyRy1bRFSgIbDHOjWKNtHtw==}
@@ -1863,6 +1869,8 @@ snapshots:
       qified: 0.10.1
 
   chai@6.3.0: {}
+
+  comlink@4.4.2: {}
 
   copc@0.0.9:
     dependencies:
