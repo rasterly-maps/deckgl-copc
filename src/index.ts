@@ -1,1 +1,5 @@
-export {};
+export { CopcLayer } from './layer/copc-layer.ts';
+export type { CopcLayerProps, LngLatBounds } from './layer/copc-layer.ts';
+export type { ColorBy } from './layer/colors.ts';
+export type { PickedPoint } from './layer/pick.ts';
+export type { NodeKey } from './copc/hierarchy.ts';

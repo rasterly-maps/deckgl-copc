@@ -6,9 +6,8 @@ import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import type { ColorBy } from '../../src/layer/colors.ts';
-import { CopcLayer } from '../../src/layer/copc-layer.ts';
-import type { PickedPoint } from '../../src/layer/pick.ts';
+import { CopcLayer } from '../../src/index.ts';
+import type { ColorBy, PickedPoint } from '../../src/index.ts';
 
 setWorkerUrl(maplibreWorkerUrl);
 
