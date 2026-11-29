@@ -37,18 +37,25 @@ overlay.setProps({
 
 ## Props
 
-| Prop                  | Default         | Description                                                                               |
-| --------------------- | --------------- | ----------------------------------------------------------------------------------------- |
-| `url`                 |                 | The COPC file. The server must support range requests and CORS.                           |
-| `lazPerfWasmUrl`      |                 | Where laz-perf's `.wasm` file is served.                                                  |
-| `colorBy`             | `'rgb'`         | `'rgb'`, `'elevation'`, `'intensity'` or `'classification'`. RGB falls back to elevation. |
-| `pointSize`           | `2`             | Point radius in pixels.                                                                   |
-| `pointBudget`         | `1_000_000`     | The most points drawn at once.                                                            |
-| `maxScreenSpaceError` | `2 × pointSize` | Load more detail while points are further apart than this, in pixels.                     |
-| `elevationOffset`     | `0`             | Metres added to every height.                                                             |
-| `showNodeBoxes`       | `false`         | Draw the boxes of the selected nodes.                                                     |
-| `onLoad`              |                 | Called with `{ bounds, elevationRange }` once the file is open.                           |
-| `onSelect`            |                 | Called with `{ keys, pointCount, loadedCount }` after each selection.                     |
+| Prop                  | Default           | Description                                                           |
+| --------------------- | ----------------- | --------------------------------------------------------------------- |
+| `url`                 |                   | The COPC file. The server must support range requests and CORS.       |
+| `lazPerfWasmUrl`      |                   | Where laz-perf's `.wasm` file is served.                              |
+| `colorBy`             | `{ type: 'rgb' }` | How to color points: see below.                                       |
+| `pointSize`           | `2`               | Point radius in pixels.                                               |
+| `pointBudget`         | `1_000_000`       | The most points drawn at once.                                        |
+| `maxScreenSpaceError` | `2 × pointSize`   | Load more detail while points are further apart than this, in pixels. |
+| `elevationOffset`     | `0`               | Metres added to every height.                                         |
+| `showNodeBoxes`       | `false`           | Draw the boxes of the selected nodes.                                 |
+| `onLoad`              |                   | Called with `{ bounds, elevationRange }` once the file is open.       |
+| `onSelect`            |                   | Called with `{ keys, pointCount, loadedCount }` after each selection. |
+
+`colorBy` is `{ type: 'rgb' | 'elevation' | 'intensity' | 'classification' }`. Elevation colors run between two `percentiles` of the root node's elevations, a sample of the whole file (by default 1 and 99, so outliers don't stretch them); classification takes `colors` by class. RGB falls back to elevation.
+
+```ts
+colorBy: { type: 'elevation', percentiles: [5, 95] }
+colorBy: { type: 'classification', colors: { 6: [255, 0, 0] } }
+```
 
 With `pickable: true`, a picked object is a `PickedPoint`: position, intensity, classification and RGB. Errors go to `onError`.
 

@@ -14,7 +14,7 @@ import type { LineLayerProps, PointCloudLayerProps } from '@deck.gl/layers';
 import { Bounds, Copc, Key } from 'copc';
 import { createLazPerf } from 'laz-perf';
 
-import { Hierarchy } from '../copc/hierarchy.ts';
+import { Hierarchy, ROOT_KEY } from '../copc/hierarchy.ts';
 import type { NodeKey } from '../copc/hierarchy.ts';
 import { loadNode } from '../copc/load.ts';
 import type { LoadedNode } from '../copc/load.ts';
@@ -23,13 +23,15 @@ import type { Crs } from '../copc/project.ts';
 import { Loader } from '../lod/loader.ts';
 import { DEFAULT_SELECT_OPTIONS, selectNodes } from '../lod/select.ts';
 import type { NodeGeometry, Selection } from '../lod/select.ts';
-import { colorPoints } from './colors.ts';
+import { colorPoints, getElevations, getPercentiles } from './colors.ts';
 import type { ColorBy } from './colors.ts';
 import { pickPoint } from './pick.ts';
 
 // Loaded nodes kept for when the view comes back to them, in point budgets. About 20 bytes a point
-// with colours, so about 60 MB at the default budget.
+// with colors, so about 60 MB at the default budget.
 const MAX_LOADED_POINTS_FACTOR = 3;
+
+const DEFAULT_ELEVATION_PERCENTILES: [number, number] = [1, 99];
 
 export type LngLatBounds = [[number, number], [number, number]]; // [[west, south], [east, north]]
 
@@ -56,12 +58,15 @@ interface OpenFile {
   loader: Loader<LoadedNode>;
   requestedPageKeys: Set<NodeKey>;
   elevationRange: [number, number]; // metres
+  hasRgb: boolean;
+  sortedRootElevations: Float64Array | null; // for elevation colors, once the root node loads
 }
 
 type CopcLayerState = {
   file?: OpenFile | undefined;
   selection?: Selection | undefined;
   nodeToColors: WeakMap<LoadedNode, Uint8ClampedArray>;
+  colorSettingsKey: string; // `colorBy` and its range as JSON, for `nodeToColors`
   abortController: AbortController;
 };
 
@@ -75,7 +80,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     onLoad: { type: 'function', value: null },
     onSelect: { type: 'function', value: null },
     showNodeBoxes: false,
-    colorBy: 'rgb',
+    colorBy: { type: 'object', value: { type: 'rgb' } },
     pointSize: 2,
     maxScreenSpaceError: null,
     pointBudget: DEFAULT_SELECT_OPTIONS.pointBudget,
@@ -85,7 +90,11 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
   declare state: CopcLayerState;
 
   override initializeState(): void {
-    this.setState({ nodeToColors: new WeakMap(), abortController: new AbortController() });
+    this.setState({
+      nodeToColors: new WeakMap(),
+      colorSettingsKey: '',
+      abortController: new AbortController(),
+    });
   }
 
   override shouldUpdateState({ changeFlags }: UpdateParameters<this>): boolean {
@@ -107,9 +116,6 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       props.pointBudget !== oldProps.pointBudget
     ) {
       this._selectNodes();
-    }
-    if (props.colorBy !== oldProps.colorBy) {
-      this.setState({ nodeToColors: new WeakMap() });
     }
   }
 
@@ -238,20 +244,51 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     const { file, selection } = this.state;
     if (file === undefined || selection === undefined) return [];
 
+    const colorBy: ColorBy =
+      this.props.colorBy.type === 'rgb' && !file.hasRgb
+        ? { type: 'elevation' }
+        : this.props.colorBy;
+    const valueRange = this._getValueRangeForColor(file, colorBy);
+    const colorSettingsKey = JSON.stringify([colorBy, valueRange]);
+    if (colorSettingsKey !== this.state.colorSettingsKey) {
+      // Not `setState`: this only drops cached colors, and needs no redraw.
+      this.state.colorSettingsKey = colorSettingsKey;
+      this.state.nodeToColors = new WeakMap();
+    }
+
+    const { nodeToColors } = this.state;
     return selection.nodeKeys.flatMap((key) => {
       const node = file.loader.keyToLoadedNode.get(key);
-      return node === undefined ? [] : [this._renderNode(key, node, file)];
+      if (node === undefined) return [];
+
+      let colors = nodeToColors.get(node);
+      if (colors === undefined) {
+        colors = colorPoints(node, colorBy, valueRange);
+        nodeToColors.set(node, colors);
+      }
+      return [this._renderNode(key, node, colors)];
     });
   }
 
-  private _renderNode(key: NodeKey, node: LoadedNode, file: OpenFile): PointCloudLayer {
-    const { nodeToColors } = this.state;
-    let colors = nodeToColors.get(node);
-    if (colors === undefined) {
-      colors = colorPoints(node, this.props.colorBy, file.elevationRange);
-      nodeToColors.set(node, colors);
-    }
+  /**
+   * The [min, max] elevations (metres) at the first and last color, or null when not coloring by
+   * elevation. Percentiles come from the root node; until it loads, the header's range.
+   */
+  private _getValueRangeForColor(file: OpenFile, colorBy: ColorBy): [number, number] | null {
+    if (colorBy.type !== 'elevation') return null;
 
+    if (file.sortedRootElevations === null) {
+      const root = file.loader.keyToLoadedNode.get(ROOT_KEY);
+      if (root === undefined) return file.elevationRange;
+      file.sortedRootElevations = getElevations(root).sort();
+    }
+    return getPercentiles(
+      file.sortedRootElevations,
+      colorBy.percentiles ?? DEFAULT_ELEVATION_PERCENTILES,
+    );
+  }
+
+  private _renderNode(key: NodeKey, node: LoadedNode, colors: Uint8ClampedArray): PointCloudLayer {
     const subLayerProps = this.getSubLayerProps({ id: key }) as PointCloudLayerProps;
     return new PointCloudLayer(subLayerProps, {
       data: {
@@ -331,6 +368,8 @@ async function openFile(
       copc.header.min[2] * crs.metersPerUnit,
       copc.header.max[2] * crs.metersPerUnit,
     ],
+    hasRgb: [7, 8].includes(copc.header.pointDataRecordFormat), // COPC's formats with RGB
+    sortedRootElevations: null,
   };
 }
 

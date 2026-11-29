@@ -1,8 +1,12 @@
 import type { LoadedNode } from '../copc/load.ts';
 
-export type ColorBy = 'rgb' | 'intensity' | 'classification' | 'elevation';
+export type Rgb = [number, number, number];
 
-type Rgb = readonly [number, number, number];
+export type ColorBy =
+  | { type: 'rgb' }
+  | { type: 'elevation'; percentiles?: [low: number, high: number] }
+  | { type: 'intensity' }
+  | { type: 'classification'; colors?: Record<number, Rgb> };
 
 const VIRIDIS_STOPS: readonly Rgb[] = [
   [68, 1, 84],
@@ -40,33 +44,68 @@ const OTHER_CLASS: Rgb = [210, 210, 210];
 
 const VIRIDIS = viridisTable();
 
+export function getElevations(node: LoadedNode): Float64Array {
+  const { pointCount, origin, offsets } = node;
+  return Float64Array.from({ length: pointCount }, (_, i) => origin[2] + (offsets[i * 3 + 2] ?? 0));
+}
+
+export function getPercentiles(
+  sortedValues: Float64Array,
+  [low, high]: [number, number],
+): [number, number] {
+  const last = sortedValues.length - 1;
+  const at = (percent: number) =>
+    sortedValues[Math.round((Math.min(Math.max(percent, 0), 100) / 100) * last)] ?? 0;
+  return [at(low), at(high)];
+}
+
 /**
- * Each point's RGB for `colorBy`. Elevation runs over `elevationRange` (metres), purple to yellow.
- * Intensity is grey, on a square-root curve, as most points sit low in the 16-bit range. `rgb`
- * falls back to elevation when the file has no colours.
+ * Each point's RGB for `colorBy`. Elevation runs over `elevationRange` (metres), clamped. Intensity
+ * is grey, on a square-root curve, as most points sit low in the 16-bit range.
  */
 export function colorPoints(
   node: LoadedNode,
   colorBy: ColorBy,
-  [minElevation, maxElevation]: [number, number],
+  elevationRange: [number, number] | null,
 ): Uint8ClampedArray {
-  const { pointCount, origin, offsets, rgb, intensities, classifications } = node;
-  if (colorBy === 'rgb' && rgb !== null) return rgb;
-
-  const colors = new Uint8ClampedArray(pointCount * 3);
-  for (let i = 0; i < pointCount; i++) {
-    if (colorBy === 'intensity') {
-      colors.fill(Math.sqrt((intensities[i] ?? 0) / 65535) * 255, i * 3, i * 3 + 3);
-    } else if (colorBy === 'classification') {
-      colors.set(CLASS_TO_COLOR[classifications[i] ?? 0] ?? OTHER_CLASS, i * 3);
-    } else {
-      const elevation = origin[2] + (offsets[i * 3 + 2] ?? 0);
-      const t = (elevation - minElevation) / (maxElevation - minElevation || 1);
-      const index = Math.round(Math.min(Math.max(t, 0), 1) * 255);
-      colors.set(VIRIDIS.subarray(index * 3, index * 3 + 3), i * 3);
+  const { pointCount, rgb, intensities, classifications } = node;
+  switch (colorBy.type) {
+    case 'rgb': {
+      if (rgb === null) {
+        throw new Error('no RGB: the layer colors such files by elevation');
+      }
+      return rgb;
+    }
+    case 'elevation': {
+      if (elevationRange === null) {
+        throw new Error('no elevation range to color over');
+      }
+      const [min, max] = elevationRange;
+      const colors = new Uint8ClampedArray(pointCount * 3);
+      const elevations = getElevations(node);
+      for (let i = 0; i < pointCount; i++) {
+        const t = ((elevations[i] ?? 0) - min) / (max - min || 1);
+        const index = Math.round(Math.min(Math.max(t, 0), 1) * 255);
+        colors.set(VIRIDIS.subarray(index * 3, index * 3 + 3), i * 3);
+      }
+      return colors;
+    }
+    case 'intensity': {
+      const colors = new Uint8ClampedArray(pointCount * 3);
+      for (let i = 0; i < pointCount; i++) {
+        colors.fill(Math.sqrt((intensities[i] ?? 0) / 65535) * 255, i * 3, i * 3 + 3);
+      }
+      return colors;
+    }
+    case 'classification': {
+      const colors = new Uint8ClampedArray(pointCount * 3);
+      const classToColor = { ...CLASS_TO_COLOR, ...colorBy.colors };
+      for (let i = 0; i < pointCount; i++) {
+        colors.set(classToColor[classifications[i] ?? 0] ?? OTHER_CLASS, i * 3);
+      }
+      return colors;
     }
   }
-  return colors;
 }
 
 /** Viridis interpolated to 256 RGB entries. */

@@ -22,6 +22,7 @@ const map = new MapLibreMap({
 const stats = document.getElementById('stats') as HTMLDivElement;
 const url = document.getElementById('url') as HTMLSelectElement;
 const colorBy = document.getElementById('color-by') as HTMLSelectElement;
+const elevationPercentiles = document.getElementById('elevation-percentiles') as HTMLSelectElement;
 const pointSize = document.getElementById('point-size') as HTMLInputElement;
 const maxScreenSpaceError = document.getElementById('max-screen-space-error') as HTMLSelectElement;
 const pointBudget = document.getElementById('point-budget') as HTMLSelectElement;
@@ -53,7 +54,7 @@ function render() {
       render();
     },
     showNodeBoxes: showNodeBoxes.checked,
-    colorBy: colorBy.value as ColorBy,
+    colorBy: getColorBy(),
     pointSize: Number(pointSize.value),
     maxScreenSpaceError:
       maxScreenSpaceError.value === '' ? null : Number(maxScreenSpaceError.value),
@@ -76,6 +77,7 @@ function render() {
 
 url.addEventListener('input', render);
 colorBy.addEventListener('input', render);
+elevationPercentiles.addEventListener('input', render);
 pointSize.addEventListener('input', render);
 maxScreenSpaceError.addEventListener('input', render);
 pointBudget.addEventListener('input', render);
@@ -83,6 +85,14 @@ elevationOffset.addEventListener('input', render);
 showNodeBoxes.addEventListener('input', render);
 pickable.addEventListener('input', render);
 render();
+
+function getColorBy(): ColorBy {
+  const type = colorBy.value as ColorBy['type'];
+  if (type !== 'elevation') return { type };
+
+  const [low = 1, high = 99] = elevationPercentiles.value.split(',').map(Number);
+  return { type, percentiles: [low, high] };
+}
 
 // ASPRS standard classes (LAS 1.4 R15, table 17).
 const CLASS_NAMES = [
