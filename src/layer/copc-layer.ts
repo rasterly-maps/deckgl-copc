@@ -36,13 +36,14 @@ export type LngLatBounds = [[number, number], [number, number]]; // [[west, sout
 interface _CopcLayerProps {
   url: string;
   lazPerfWasmUrl: string;
-  onLoad?: ((info: { bounds: LngLatBounds }) => void) | null;
+  onLoad?: ((info: { bounds: LngLatBounds; elevationRange: [number, number] }) => void) | null;
   onSelect?: ((info: { keys: NodeKey[]; pointCount: number; loadedCount: number }) => void) | null;
   showNodeBoxes?: boolean;
   colorBy?: ColorBy;
   pointSize?: number;
   maxScreenSpaceError?: number | null;
   pointBudget?: number;
+  elevationOffset?: number;
 }
 
 export type CopcLayerProps = _CopcLayerProps & CompositeLayerProps;
@@ -78,6 +79,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     pointSize: 2,
     maxScreenSpaceError: null,
     pointBudget: DEFAULT_SELECT_OPTIONS.pointBudget,
+    elevationOffset: 0,
   };
 
   declare state: CopcLayerState;
@@ -91,10 +93,15 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
   }
 
   override updateState({ props, oldProps, changeFlags }: UpdateParameters<this>): void {
+    // Selection boxes include the offset.
+    if (props.elevationOffset !== oldProps.elevationOffset) {
+      this.state.file?.keyToNodeGeometry.clear();
+    }
     if (props.url !== oldProps.url) {
       this._open(props.url, props.lazPerfWasmUrl);
     } else if (
       changeFlags.viewportChanged ||
+      props.elevationOffset !== oldProps.elevationOffset ||
       props.pointSize !== oldProps.pointSize ||
       props.maxScreenSpaceError !== oldProps.maxScreenSpaceError ||
       props.pointBudget !== oldProps.pointBudget
@@ -123,7 +130,8 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
         if (layer === null) return;
         layer.setState({ file });
         const { crs, copc } = file;
-        layer.props.onLoad?.({ bounds: lngLatBounds(crs, copc.header.min, copc.header.max) });
+        const bounds = lngLatBounds(crs, copc.header.min, copc.header.max);
+        layer.props.onLoad?.({ bounds, elevationRange: file.elevationRange });
         layer._selectNodes();
       },
       (error: unknown) => {
@@ -152,12 +160,19 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     const { file, abortController } = this.state;
     if (file === undefined) return;
 
-    const { copc, crs, hierarchy, keyToNodeGeometry, loader, requestedPageKeys } = file;
+    const { copc, crs, hierarchy, keyToNodeGeometry, loader, requestedPageKeys, elevationRange } =
+      file;
     const { signal } = abortController;
     const getNodeGeometry = (key: NodeKey) => {
       let geometry = keyToNodeGeometry.get(key);
       if (geometry === undefined) {
-        geometry = projectNodeGeometry(crs, copc.info, key);
+        geometry = projectNodeGeometry(
+          crs,
+          copc.info,
+          key,
+          elevationRange,
+          this.props.elevationOffset,
+        );
         keyToNodeGeometry.set(key, geometry);
       }
       return geometry;
@@ -247,7 +262,11 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
         },
       },
       coordinateSystem: 'lnglat-offsets',
-      coordinateOrigin: node.origin,
+      coordinateOrigin: [
+        node.origin[0],
+        node.origin[1],
+        node.origin[2] + this.props.elevationOffset,
+      ],
       pointSize: this.props.pointSize,
       material: { unlit: true } as Material,
     });
@@ -257,9 +276,15 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     const { file, selection } = this.state;
     if (!this.props.showNodeBoxes || file === undefined || selection === undefined) return null;
 
-    const { crs, copc } = file;
+    const { crs, copc, elevationRange } = file;
+    const { elevationOffset } = this.props;
     const edges = selection.nodeKeys.flatMap((key) =>
-      cellEdges(crs, Bounds.stepTo(copc.info.cube, Key.parse(key))),
+      cellEdges(
+        crs,
+        Bounds.stepTo(copc.info.cube, Key.parse(key)),
+        elevationRange,
+        elevationOffset,
+      ),
     );
     const subLayerProps = this.getSubLayerProps({ id: 'node-boxes' }) as LineLayerProps<Edge>;
     return new LineLayer<Edge>(subLayerProps, {
@@ -310,16 +335,23 @@ async function openFile(
 }
 
 /**
- * The 12 edges of a node's octree cell, projected corner by corner. Not the box `selectNodes()` uses:
- * that one is aligned to the map, so where the file's CRS is rotated against map north it is a bit
- * larger, and neighbours overlap.
+ * The 12 edges of a node's octree cell, projected corner by corner, with heights clamped and offset
+ * as in `projectNodeGeometry()`. Not the box `selectNodes()` uses: that one is aligned to the map,
+ * so where the file's CRS is rotated against map north it is a bit larger, and neighbours overlap.
  */
-function cellEdges(crs: Crs, [minX, minY, minZ, maxX, maxY, maxZ]: Bounds): Edge[] {
+function cellEdges(
+  crs: Crs,
+  [minX, minY, minZ, maxX, maxY, maxZ]: Bounds,
+  [minElevation, maxElevation]: [number, number],
+  elevationOffset: number,
+): Edge[] {
+  const toElevation = (z: number) =>
+    Math.min(Math.max(z * crs.metersPerUnit, minElevation), maxElevation) + elevationOffset;
   // Corner i takes the max of x, y and z for bits 1, 2 and 4. An edge joins two corners that
   // differ in one bit.
   const corner = (i: number): Position => [
     ...crs.toLngLat(i & 1 ? maxX : minX, i & 2 ? maxY : minY),
-    (i & 4 ? maxZ : minZ) * crs.metersPerUnit,
+    toElevation(i & 4 ? maxZ : minZ),
   ];
   const edges: Edge[] = [];
   for (let i = 0; i < 8; i++) {

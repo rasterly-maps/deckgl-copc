@@ -4,7 +4,7 @@ import type { LoadedNode } from '../copc/load.ts';
 /** The point under the pointer: a picked `CopcLayer`'s `info.object`. */
 export interface PickedPoint {
   key: NodeKey; // the node it's in
-  position: [number, number, number]; // longitude, latitude, elevation in metres
+  position: [number, number, number]; // longitude, latitude, elevation in metres (no offset)
   intensity: number;
   classification: number;
   rgb: [number, number, number] | null;

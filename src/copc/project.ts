@@ -65,18 +65,25 @@ export function projectPositions(crs: Crs, positions: Float64Array): ProjectedPo
 }
 
 /**
- * A node's box and point spacing in deck's common space, from its octree cell. Heights and spacing
- * are scaled at the cell's latitude rather than the view's, so the result can be cached.
+ * A node's box and point spacing in deck's common space, from its octree cell. Cells are cubes,
+ * usually much taller than the data, so the box's heights are clamped to the file's
+ * `elevationRange`, then raised by `elevationOffset` (both in metres). Heights and spacing are
+ * scaled at the cell's latitude rather than the view's, so the result can be cached.
  */
 export function projectNodeGeometry(
   crs: Crs,
   { cube, spacing }: Pick<CopcInfo, 'cube' | 'spacing'>,
   key: NodeKey,
+  [minElevation, maxElevation]: [number, number],
+  elevationOffset: number,
 ): NodeGeometry {
   const parsedKey = Key.parse(key);
   const [minX, minY, minZ, maxX, maxY, maxZ] = Bounds.stepTo(cube, parsedKey);
   const [, latitude] = crs.toLngLat((minX + maxX) / 2, (minY + maxY) / 2);
-  const commonPerUnit = crs.metersPerUnit * unitsPerMeter(latitude);
+  const commonPerMeter = unitsPerMeter(latitude);
+  const toCommonZ = (z: number) =>
+    (Math.min(Math.max(z * crs.metersPerUnit, minElevation), maxElevation) + elevationOffset) *
+    commonPerMeter;
 
   const corners = [
     lngLatToWorld(crs.toLngLat(minX, minY)),
@@ -90,11 +97,11 @@ export function projectNodeGeometry(
     box: [
       Math.min(...xs),
       Math.min(...ys),
-      minZ * commonPerUnit,
+      toCommonZ(minZ),
       Math.max(...xs),
       Math.max(...ys),
-      maxZ * commonPerUnit,
+      toCommonZ(maxZ),
     ],
-    spacing: (spacing / 2 ** parsedKey[0]) * commonPerUnit,
+    spacing: (spacing / 2 ** parsedKey[0]) * crs.metersPerUnit * commonPerMeter,
   };
 }

@@ -23,6 +23,9 @@
         background: rgb(255 255 255 / 0.85);
         font: 13px monospace;
       }
+      #elevation-offset {
+        width: 6em;
+      }
     </style>
   </head>
   <body>
@@ -60,6 +63,10 @@
           <option value="2000000">2M</option>
           <option value="4000000">4M</option>
         </select>
+      </label>
+      <label>
+        Elevation offset (m)
+        <input id="elevation-offset" type="number" step="10" value="0" />
       </label>
     </div>
     <script type="module" src="./main.ts"></script>

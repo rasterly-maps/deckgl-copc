@@ -1,4 +1,5 @@
 import { WebMercatorViewport } from '@deck.gl/core';
+import { Key } from 'copc';
 import type { Bounds } from 'copc';
 import { describe, expect, test } from 'vitest';
 
@@ -70,9 +71,10 @@ describe('projectNodeGeometry', () => {
   const crs = createCrs(AUTZEN_WKT);
   // A cube around Autzen stadium, in feet, with points 50 ft apart at the root.
   const info = { cube: [635000, 848000, 0, 640000, 853000, 5000] as Bounds, spacing: 50 };
+  const cubeElevations: [number, number] = [0, 5000 * 0.3048];
 
   test("the root's box is its cube's corners in deck's common space", () => {
-    const { box, spacing } = projectNodeGeometry(crs, info, '0-0-0-0');
+    const { box, spacing } = projectNodeGeometry(crs, info, '0-0-0-0', cubeElevations, 0);
 
     // deck scales heights at the view's latitude, so centre the view on the cube.
     const [longitude, latitude] = crs.toLngLat(637500, 850500);
@@ -99,8 +101,8 @@ describe('projectNodeGeometry', () => {
   });
 
   test("a child's box is inside its parent's, with half the spacing", () => {
-    const parent = projectNodeGeometry(crs, info, '0-0-0-0');
-    const child = projectNodeGeometry(crs, info, '1-1-0-1');
+    const parent = projectNodeGeometry(crs, info, '0-0-0-0', cubeElevations, 0);
+    const child = projectNodeGeometry(crs, info, '1-1-0-1', cubeElevations, 0);
 
     const [minX, minY, minZ, maxX, maxY, maxZ] = child.box;
     expect(minX).toBeGreaterThanOrEqual(parent.box[0]);
@@ -110,5 +112,27 @@ describe('projectNodeGeometry', () => {
     expect(maxY).toBeLessThanOrEqual(parent.box[4]);
     expect(maxZ).toBeLessThanOrEqual(parent.box[5]);
     expect(child.spacing / parent.spacing).toBeCloseTo(0.5, 3);
+  });
+
+  test("clamps the box's heights to the file's elevations, then adds the offset", () => {
+    // The data is at 100–200 m. The root's cube goes up to 1524 m; its upper child '1-0-0-1' starts
+    // at 762 m, above the data.
+    const elevations: [number, number] = [100, 200];
+    const heightOf = (key: string, offset: number) => {
+      const { box, spacing } = projectNodeGeometry(crs, info, key, elevations, offset);
+      // Spacing is 50 ft (15.24 m) at the root, so this converts common units to metres.
+      const metresPerCommon = 15.24 / 2 ** Key.parse(key)[0] / spacing;
+      return [box[2] * metresPerCommon, box[5] * metresPerCommon];
+    };
+
+    const [rootMin, rootMax] = heightOf('0-0-0-0', 0);
+    expect(rootMin).toBeCloseTo(100, 6);
+    expect(rootMax).toBeCloseTo(200, 6);
+    const [offsetMin, offsetMax] = heightOf('0-0-0-0', -100);
+    expect(offsetMin).toBeCloseTo(0, 6);
+    expect(offsetMax).toBeCloseTo(100, 6);
+    const [aboveMin, aboveMax] = heightOf('1-0-0-1', 0);
+    expect(aboveMin).toBeCloseTo(200, 6);
+    expect(aboveMax).toBeCloseTo(200, 6);
   });
 });
