@@ -1,6 +1,6 @@
 // Streams a COPC file with CopcLayer on a MapLibre map, with the selected nodes' boxes, a panel for
-// colour, point size and point budget, and a tooltip for the point under the pointer. Autzen by
-// default; another file with ?url=, e.g. ?url=https://hobu-lidar.s3.amazonaws.com/sofi.copc.laz
+// the file, colour, point size and point budget, and a tooltip for the point under the pointer.
+// Another file with ?url=.
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import lazPerfWasmUrl from 'laz-perf/lib/web/laz-perf.wasm?url';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
@@ -13,9 +13,6 @@ import type { PickedPoint } from '../../src/layer/pick.ts';
 
 setWorkerUrl(maplibreWorkerUrl);
 
-const AUTZEN_URL = 'https://s3.amazonaws.com/hobu-lidar/autzen-classified.copc.laz';
-const url = new URLSearchParams(location.search).get('url') ?? AUTZEN_URL;
-
 const map = new MapLibreMap({
   container: 'map',
   style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
@@ -25,9 +22,15 @@ const map = new MapLibreMap({
 });
 
 const stats = document.getElementById('stats') as HTMLDivElement;
+const url = document.getElementById('url') as HTMLSelectElement;
 const colorBy = document.getElementById('color-by') as HTMLSelectElement;
 const pointSize = document.getElementById('point-size') as HTMLInputElement;
 const pointBudget = document.getElementById('point-budget') as HTMLSelectElement;
+
+const urlParam = new URLSearchParams(location.search).get('url');
+if (urlParam !== null) {
+  url.add(new Option(urlParam.split('/').pop(), urlParam, true, true));
+}
 
 const overlay = new MapLibreOverlay({
   interleaved: true,
@@ -38,7 +41,7 @@ map.addControl(overlay);
 function render() {
   const layer = new CopcLayer({
     id: 'copc',
-    url,
+    url: url.value,
     lazPerfWasmUrl,
     onLoad: ({ bounds }) => map.fitBounds(bounds, { padding: 40, animate: false }),
     showNodeBoxes: true,
@@ -51,10 +54,16 @@ function render() {
         `${String(keys.length)} nodes (${pointCount.toLocaleString()} points) selected, ` +
         `${String(loadedCount)} loaded`;
     },
+    onError: (error) => {
+      stats.textContent = error.message;
+      console.error(error);
+      return true;
+    },
   });
   overlay.setProps({ layers: [layer] });
 }
 
+url.addEventListener('input', render);
 colorBy.addEventListener('input', render);
 pointSize.addEventListener('input', render);
 pointBudget.addEventListener('input', render);

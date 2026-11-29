@@ -4,6 +4,7 @@ import type {
   DefaultProps,
   GetPickingInfoParams,
   Layer,
+  LayerContext,
   Material,
   PickingInfo,
   UpdateParameters,
@@ -57,9 +58,10 @@ interface OpenFile {
 }
 
 type CopcLayerState = {
-  file?: OpenFile;
-  selection?: Selection;
+  file?: OpenFile | undefined;
+  selection?: Selection | undefined;
   nodeToColors: WeakMap<LoadedNode, Uint8ClampedArray>;
+  abortController: AbortController;
 };
 
 type Position = [number, number, number];
@@ -80,17 +82,17 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
 
   declare state: CopcLayerState;
 
+  override initializeState(): void {
+    this.setState({ nodeToColors: new WeakMap(), abortController: new AbortController() });
+  }
+
   override shouldUpdateState({ changeFlags }: UpdateParameters<this>): boolean {
     return changeFlags.propsOrDataChanged || changeFlags.viewportChanged;
   }
 
-  override initializeState(): void {
-    this.setState({ nodeToColors: new WeakMap() });
-  }
-
   override updateState({ props, oldProps, changeFlags }: UpdateParameters<this>): void {
     if (props.url !== oldProps.url) {
-      void this._open(props.url, props.lazPerfWasmUrl);
+      this._open(props.url, props.lazPerfWasmUrl);
     } else if (
       changeFlags.viewportChanged ||
       props.pointSize !== oldProps.pointSize ||
@@ -104,51 +106,54 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     }
   }
 
-  private async _open(url: string, lazPerfWasmUrl: string): Promise<void> {
-    const copc = await Copc.create(url);
-    if (copc.wkt === undefined) {
-      throw new Error(`${url}: the file has no WKT`);
-    }
+  override finalizeState(context: LayerContext): void {
+    this._close();
+    super.finalizeState(context);
+  }
 
-    const crs = createCrs(copc.wkt);
-    this.props.onLoad?.({ bounds: lngLatBounds(crs, copc.header.min, copc.header.max) });
+  private _open(url: string, lazPerfWasmUrl: string): void {
+    this._close();
+    const abortController = new AbortController();
+    this.setState({ abortController });
+    const { signal } = abortController;
 
-    const [hierarchy, lazPerf] = await Promise.all([
-      Hierarchy.load(url, copc.info.rootHierarchyPage),
-      createLazPerf({ locateFile: () => lazPerfWasmUrl }),
-    ]);
-    // deck makes a new layer for every new set of props and moves the state to it, so async
-    // callbacks go to the current layer: `this` may be an old one, with old props.
-    const loader = new Loader<LoadedNode>(
-      (key) => loadNode(url, copc, crs, hierarchy, lazPerf, key),
-      () => {
-        this.internalState?.layer?._selectNodes();
+    openFile(url, lazPerfWasmUrl, signal, () => this._currentLayer(signal)?._selectNodes()).then(
+      (file) => {
+        const layer = this._currentLayer(signal);
+        if (layer === null) return;
+        layer.setState({ file });
+        const { crs, copc } = file;
+        layer.props.onLoad?.({ bounds: lngLatBounds(crs, copc.header.min, copc.header.max) });
+        layer._selectNodes();
       },
-      MAX_LOADED_POINTS_FACTOR * this.props.pointBudget,
+      (error: unknown) => {
+        this._currentLayer(signal)?.raiseError(error as Error, `${url}: failed to open`);
+      },
     );
+  }
 
-    this.setState({
-      file: {
-        copc,
-        crs,
-        hierarchy,
-        keyToNodeGeometry: new Map(),
-        loader,
-        requestedPageKeys: new Set(),
-        elevationRange: [
-          copc.header.min[2] * crs.metersPerUnit,
-          copc.header.max[2] * crs.metersPerUnit,
-        ],
-      },
-    });
-    this._selectNodes();
+  /** Stops loading the file and drops it. Requests already running finish, and are ignored. */
+  private _close(): void {
+    this.state.abortController.abort();
+    this.state.file?.loader.request([]);
+    this.setState({ file: undefined, selection: undefined });
+  }
+
+  /**
+   * The layer for async work to call back, or null once `signal` is aborted. deck makes a new
+   * layer for every new set of props and moves the state to it, so `this` may be an old layer,
+   * with old props.
+   */
+  private _currentLayer(signal: AbortSignal): this | null {
+    return signal.aborted ? null : (this.internalState?.layer ?? null);
   }
 
   private _selectNodes(): void {
-    const { file } = this.state;
+    const { file, abortController } = this.state;
     if (file === undefined) return;
 
     const { copc, crs, hierarchy, keyToNodeGeometry, loader, requestedPageKeys } = file;
+    const { signal } = abortController;
     const getNodeGeometry = (key: NodeKey) => {
       let geometry = keyToNodeGeometry.get(key);
       if (geometry === undefined) {
@@ -179,11 +184,12 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       if (requestedPageKeys.has(key)) continue;
       requestedPageKeys.add(key);
       hierarchy.loadPage(key).then(
-        () => {
-          this.internalState?.layer?._selectNodes();
-        },
+        () => this._currentLayer(signal)?._selectNodes(),
         (error: unknown) => {
-          console.error(`${key}: hierarchy page failed to load`, error);
+          this._currentLayer(signal)?.raiseError(
+            error as Error,
+            `${key}: hierarchy page failed to load`,
+          );
         },
       );
     }
@@ -264,6 +270,43 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       pickable: false,
     });
   }
+}
+
+async function openFile(
+  url: string,
+  lazPerfWasmUrl: string,
+  signal: AbortSignal,
+  onNodeLoaded: () => void,
+): Promise<OpenFile> {
+  const copc = await Copc.create(url);
+  signal.throwIfAborted();
+  if (copc.wkt === undefined) {
+    throw new Error('the file has no WKT');
+  }
+
+  const crs = createCrs(copc.wkt);
+  const [hierarchy, lazPerf] = await Promise.all([
+    Hierarchy.load(url, copc.info.rootHierarchyPage),
+    createLazPerf({ locateFile: () => lazPerfWasmUrl }),
+  ]);
+  // `_selectNodes` sets `maxLoadedPoints` before every request.
+  const loader = new Loader<LoadedNode>(
+    (key) => loadNode(url, copc, crs, hierarchy, lazPerf, key),
+    onNodeLoaded,
+    Infinity,
+  );
+  return {
+    copc,
+    crs,
+    hierarchy,
+    keyToNodeGeometry: new Map(),
+    loader,
+    requestedPageKeys: new Set(),
+    elevationRange: [
+      copc.header.min[2] * crs.metersPerUnit,
+      copc.header.max[2] * crs.metersPerUnit,
+    ],
+  };
 }
 
 /**
