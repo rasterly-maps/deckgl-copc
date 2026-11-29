@@ -1,6 +1,5 @@
-// Streams a COPC file with CopcLayer on a MapLibre map, with the selected nodes' boxes, a panel for
-// the file, colour, point size, point budget and elevation offset, and a tooltip for the point under
-// the pointer. Another file with ?url=.
+// Streams a COPC file with CopcLayer on a MapLibre map, with a panel for each of the layer's props
+// and a tooltip for the point under the pointer. Another file with ?url=.
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import lazPerfWasmUrl from 'laz-perf/lib/web/laz-perf.wasm?url';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
@@ -25,8 +24,11 @@ const stats = document.getElementById('stats') as HTMLDivElement;
 const url = document.getElementById('url') as HTMLSelectElement;
 const colorBy = document.getElementById('color-by') as HTMLSelectElement;
 const pointSize = document.getElementById('point-size') as HTMLInputElement;
+const maxScreenSpaceError = document.getElementById('max-screen-space-error') as HTMLSelectElement;
 const pointBudget = document.getElementById('point-budget') as HTMLSelectElement;
 const elevationOffset = document.getElementById('elevation-offset') as HTMLInputElement;
+const showNodeBoxes = document.getElementById('show-node-boxes') as HTMLInputElement;
+const pickable = document.getElementById('pickable') as HTMLInputElement;
 
 const urlParam = new URLSearchParams(location.search).get('url');
 if (urlParam !== null) {
@@ -46,15 +48,19 @@ function render() {
     lazPerfWasmUrl,
     onLoad: ({ bounds, elevationRange }) => {
       map.fitBounds(bounds, { padding: 40, animate: false });
-      elevationOffset.value = String(Math.round(-elevationRange[0]));
+      // Lower a file that floats above the map, which has no terrain. Don't raise one that goes
+      // below 0: that can be a few outliers (SoFi's lowest point is -84 m).
+      elevationOffset.value = String(Math.round(-Math.max(elevationRange[0], 0)));
       render();
     },
-    showNodeBoxes: true,
+    showNodeBoxes: showNodeBoxes.checked,
     colorBy: colorBy.value as ColorBy,
     pointSize: Number(pointSize.value),
+    maxScreenSpaceError:
+      maxScreenSpaceError.value === '' ? null : Number(maxScreenSpaceError.value),
     pointBudget: Number(pointBudget.value),
     elevationOffset: Number(elevationOffset.value),
-    pickable: true,
+    pickable: pickable.checked,
     onSelect: ({ keys, pointCount, loadedCount }) => {
       stats.textContent =
         `${String(keys.length)} nodes (${pointCount.toLocaleString()} points) selected, ` +
@@ -72,8 +78,11 @@ function render() {
 url.addEventListener('input', render);
 colorBy.addEventListener('input', render);
 pointSize.addEventListener('input', render);
+maxScreenSpaceError.addEventListener('input', render);
 pointBudget.addEventListener('input', render);
 elevationOffset.addEventListener('input', render);
+showNodeBoxes.addEventListener('input', render);
+pickable.addEventListener('input', render);
 render();
 
 // ASPRS standard classes (LAS 1.4 R15, table 17).

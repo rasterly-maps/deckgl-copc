@@ -55,6 +55,17 @@
         <input id="point-size" type="range" min="1" max="6" value="2" />
       </label>
       <label>
+        Max screen-space error
+        <select id="max-screen-space-error">
+          <option value="" selected>2 × point size</option>
+          <option value="1">1 px</option>
+          <option value="2">2 px</option>
+          <option value="4">4 px</option>
+          <option value="8">8 px</option>
+          <option value="16">16 px</option>
+        </select>
+      </label>
+      <label>
         Point budget
         <select id="point-budget">
           <option value="250000">250k</option>
@@ -67,6 +78,14 @@
       <label>
         Elevation offset (m)
         <input id="elevation-offset" type="number" step="10" value="0" />
+      </label>
+      <label>
+        <input id="show-node-boxes" type="checkbox" />
+        Node boxes
+      </label>
+      <label>
+        <input id="pickable" type="checkbox" />
+        Pickable
       </label>
     </div>
     <script type="module" src="./main.ts"></script>
