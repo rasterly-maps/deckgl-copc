@@ -10,6 +10,8 @@ const AUTZEN_WKT =
 const SOFI_WKT =
   'COMPD_CS["WGS 84 / UTM zone 11N",PROJCS["WGS 84 / UTM zone 11N",GEOGCS["WGS 84 / UTM zone 11N",DATUM["WGS84",SPHEROID["WGS84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["Degree",0.0174532925199433,AUTHORITY["EPSG","9102"]],AUTHORITY["EPSG","32611"]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",-117],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["Meter",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH],AUTHORITY["EPSG","32611"]],VERT_CS["Ellipsoidal Heights",VERT_DATUM["Ellipsoidal Heights",2002,AUTHORITY["EPSG","0"]],UNIT["Meter",1,AUTHORITY["EPSG","9001"]],AXIS["ellipsoidal height",UP]]]';
 
+const US_SURVEY_FOOT = 0.304800609601219; // Autzen's heights
+
 describe('createCrs', () => {
   test('Autzen: Lambert conformal conic in feet', () => {
     const crs = createCrs(AUTZEN_WKT);
@@ -18,6 +20,7 @@ describe('createCrs', () => {
     expect(lng).toBeCloseTo(-120.5, 9);
     expect(lat).toBeCloseTo(41.75, 9);
     expect(crs.metersPerUnit).toBe(0.3048);
+    expect(crs.metersPerZUnit).toBe(US_SURVEY_FOOT);
   });
 
   test('SoFi: UTM zone 11N in metres', () => {
@@ -27,6 +30,12 @@ describe('createCrs', () => {
     expect(lng).toBeCloseTo(-117, 9);
     expect(lat).toBeCloseTo(0, 9);
     expect(crs.metersPerUnit).toBe(1);
+    expect(crs.metersPerZUnit).toBe(1);
+  });
+
+  test('heights in the horizontal unit without a vertical CRS', () => {
+    const projcs = AUTZEN_WKT.slice(AUTZEN_WKT.indexOf('PROJCS'), AUTZEN_WKT.indexOf(',VERT_CS'));
+    expect(createCrs(projcs).metersPerZUnit).toBe(0.3048);
   });
 });
 
@@ -48,7 +57,7 @@ describe('projectPositions', () => {
 
       expect(origin[0] + (dLng ?? NaN)).toBeCloseTo(lng, 8);
       expect(origin[1] + (dLat ?? NaN)).toBeCloseTo(lat, 8);
-      expect(origin[2] + (dZ ?? NaN)).toBeCloseTo((z ?? NaN) * 0.3048, 3);
+      expect(origin[2] + (dZ ?? NaN)).toBeCloseTo((z ?? NaN) * US_SURVEY_FOOT, 3);
     }
   });
 
@@ -56,7 +65,7 @@ describe('projectPositions', () => {
     const { origin } = projectPositions(crs, positions);
     const [lng, lat] = crs.toLngLat((635577.79 + 639003.73) / 2, (848882.15 + 853537.66) / 2);
 
-    expect(origin).toEqual([lng, lat, ((406.14 + 615.26) / 2) * 0.3048]);
+    expect(origin).toEqual([lng, lat, ((406.14 + 615.26) / 2) * US_SURVEY_FOOT]);
   });
 
   test('no points', () => {

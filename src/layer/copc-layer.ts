@@ -367,8 +367,8 @@ async function openFile(
     loader,
     requestedPageKeys: new Set(),
     elevationRange: [
-      copc.header.min[2] * crs.metersPerUnit,
-      copc.header.max[2] * crs.metersPerUnit,
+      copc.header.min[2] * crs.metersPerZUnit,
+      copc.header.max[2] * crs.metersPerZUnit,
     ],
     hasRgb: [7, 8].includes(copc.header.pointDataRecordFormat), // COPC's formats with RGB
     sortedRootElevations: null,
@@ -387,7 +387,7 @@ function cellEdges(
   elevationOffset: number,
 ): Edge[] {
   const toElevation = (z: number) =>
-    Math.min(Math.max(z * crs.metersPerUnit, minElevation), maxElevation) + elevationOffset;
+    Math.min(Math.max(z * crs.metersPerZUnit, minElevation), maxElevation) + elevationOffset;
   // Corner i takes the max of x, y and z for bits 1, 2 and 4. An edge joins two corners that
   // differ in one bit.
   const corner = (i: number): Position => [

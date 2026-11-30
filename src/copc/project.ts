@@ -8,17 +8,24 @@ import type { NodeKey } from './hierarchy.ts';
 
 export interface Crs {
   toLngLat: (x: number, y: number) => [number, number];
-  metersPerUnit: number;
+  metersPerUnit: number; // x and y
+  metersPerZUnit: number;
 }
 
 export function createCrs(wkt: string): Crs {
   const converter = proj4(wkt, 'EPSG:4326');
-  // proj4 sets to_meter from the WKT's UNIT, but its Projection type doesn't declare it.
-  const projection = new proj4.Proj(wkt);
-  const metersPerUnit = 'to_meter' in projection ? projection.to_meter : undefined;
+  // proj4 sets to_meter from the WKT's UNIT, and keeps a compound CRS's VERT_CS (WKT1 only), but
+  // its Projection type declares neither.
+  const projection = new proj4.Proj(wkt) as {
+    to_meter?: unknown;
+    VERT_CS?: { UNIT?: { convert?: unknown } };
+  };
+  const metersPerUnit = typeof projection.to_meter === 'number' ? projection.to_meter : 1;
+  const metersPerZUnit = projection.VERT_CS?.UNIT?.convert;
   return {
     toLngLat: (x, y) => converter.forward<[number, number]>([x, y]),
-    metersPerUnit: typeof metersPerUnit === 'number' ? metersPerUnit : 1,
+    metersPerUnit,
+    metersPerZUnit: typeof metersPerZUnit === 'number' ? metersPerZUnit : metersPerUnit,
   };
 }
 
@@ -51,15 +58,15 @@ export function projectPositions(crs: Crs, positions: Float64Array): ProjectedPo
     maxZ = Math.max(maxZ, at(i + 2));
   }
 
-  const { toLngLat, metersPerUnit } = crs;
+  const { toLngLat, metersPerZUnit } = crs;
   const [originLng, originLat] = toLngLat((minX + maxX) / 2, (minY + maxY) / 2);
-  const originZ = ((minZ + maxZ) / 2) * metersPerUnit;
+  const originZ = ((minZ + maxZ) / 2) * metersPerZUnit;
 
   for (let i = 0; i < positions.length; i += 3) {
     const [lng, lat] = toLngLat(at(i), at(i + 1));
     offsets[i] = lng - originLng;
     offsets[i + 1] = lat - originLat;
-    offsets[i + 2] = at(i + 2) * metersPerUnit - originZ;
+    offsets[i + 2] = at(i + 2) * metersPerZUnit - originZ;
   }
   return { origin: [originLng, originLat, originZ], offsets };
 }
@@ -82,7 +89,7 @@ export function projectNodeGeometry(
   const [, latitude] = crs.toLngLat((minX + maxX) / 2, (minY + maxY) / 2);
   const commonPerMeter = unitsPerMeter(latitude);
   const toCommonZ = (z: number) =>
-    (Math.min(Math.max(z * crs.metersPerUnit, minElevation), maxElevation) + elevationOffset) *
+    (Math.min(Math.max(z * crs.metersPerZUnit, minElevation), maxElevation) + elevationOffset) *
     commonPerMeter;
 
   const corners = [
