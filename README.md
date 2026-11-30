@@ -17,7 +17,7 @@ pnpm install
 pnpm dev
 ```
 
-The example opens Autzen on a MapLibre map, with a panel for every prop. Open another file with `?url=<COPC URL>`.
+Then open `http://localhost:5173/?url=<COPC URL>`: the example streams that file onto a MapLibre map, with a panel for every prop. The server must support range requests and CORS.
 
 ## Usage
 
@@ -31,8 +31,7 @@ overlay.setProps({
   layers: [
     new CopcLayer({
       id: 'copc',
-      url: 'https://s3.amazonaws.com/hobu-lidar/autzen-classified.copc.laz',
-      elevationOffset: -124,
+      url: 'https://example.com/points.copc.laz',
       onLoad: ({ bounds }) => map.fitBounds(bounds),
     }),
   ],

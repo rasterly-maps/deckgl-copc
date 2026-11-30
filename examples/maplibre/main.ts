@@ -1,5 +1,5 @@
 // Streams a COPC file with CopcLayer on a MapLibre map, with a panel for each of the layer's props
-// and a tooltip for the point under the pointer. Another file with ?url=.
+// and a tooltip for the point under the pointer. The file comes from ?url=.
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -19,7 +19,6 @@ const map = new MapLibreMap({
 });
 
 const stats = document.getElementById('stats') as HTMLDivElement;
-const url = document.getElementById('url') as HTMLSelectElement;
 const colorBy = document.getElementById('color-by') as HTMLSelectElement;
 const elevationPercentiles = document.getElementById('elevation-percentiles') as HTMLSelectElement;
 const pointSize = document.getElementById('point-size') as HTMLInputElement;
@@ -29,10 +28,7 @@ const elevationOffset = document.getElementById('elevation-offset') as HTMLInput
 const showNodeBoxes = document.getElementById('show-node-boxes') as HTMLInputElement;
 const pickable = document.getElementById('pickable') as HTMLInputElement;
 
-const urlParam = new URLSearchParams(location.search).get('url');
-if (urlParam !== null) {
-  url.add(new Option(urlParam.split('/').pop(), urlParam, true, true));
-}
+const url = new URLSearchParams(location.search).get('url');
 
 const overlay = new MapLibreOverlay({
   interleaved: true,
@@ -41,13 +37,17 @@ const overlay = new MapLibreOverlay({
 map.addControl(overlay);
 
 function render() {
+  if (url === null) {
+    stats.textContent = 'Add ?url=<COPC URL> to the address to open a file.';
+    return;
+  }
   const layer = new CopcLayer({
     id: 'copc',
-    url: url.value,
+    url,
     onLoad: ({ bounds, elevationRange }) => {
       map.fitBounds(bounds, { padding: 40, animate: false });
       // Lower a file that floats above the map, which has no terrain. Don't raise one that goes
-      // below 0: that can be a few outliers (SoFi's lowest point is -84 m).
+      // below 0: that can be a few outliers.
       elevationOffset.value = String(Math.round(-Math.max(elevationRange[0], 0)));
       render();
     },
@@ -73,7 +73,6 @@ function render() {
   overlay.setProps({ layers: [layer] });
 }
 
-url.addEventListener('input', render);
 colorBy.addEventListener('input', render);
 elevationPercentiles.addEventListener('input', render);
 pointSize.addEventListener('input', render);
