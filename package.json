@@ -1,8 +1,12 @@
 {
   "name": "deckgl-copc",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Stream Cloud-Optimized Point Clouds (COPC) into deck.gl with view-dependent level of detail.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rasterly-maps/deckgl-copc.git"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

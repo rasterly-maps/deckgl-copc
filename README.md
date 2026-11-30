@@ -2,7 +2,13 @@
 
 Stream [Cloud-Optimized Point Clouds](https://copc.io) (COPC) into [deck.gl](https://deck.gl), loading only the detail the view needs.
 
-Early days: not published yet, and points are decoded on the main thread.
+Early days: the API may change between 0.x versions.
+
+## Install
+
+```sh
+npm install deckgl-copc @deck.gl/core @deck.gl/layers
+```
 
 ## Try it
 
