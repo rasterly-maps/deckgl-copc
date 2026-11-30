@@ -21,7 +21,7 @@ export class DecodePool {
 
   constructor() {
     this._workers = Array.from({ length: WORKER_COUNT }, () => {
-      const worker = new Worker(new URL('./decode.worker.ts', import.meta.url), {
+      const worker = new Worker(new URL('./decode.worker.js', import.meta.url), {
         type: 'module',
       });
       return { worker, remote: wrap<DecodeWorker>(worker), decodingCount: 0 };

@@ -4,7 +4,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['**/dist/', 'coverage/', 'src/copc/laz-perf-wasm.gen.ts'] },
+  { ignores: ['**/dist/', 'coverage/', 'src/copc/laz-perf-wasm.gen.*'] },
 
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

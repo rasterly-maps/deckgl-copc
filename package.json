@@ -1,15 +1,25 @@
 {
   "name": "deckgl-copc",
   "version": "0.0.0",
-  "private": true,
   "description": "Stream Cloud-Optimized Point Clouds (COPC) into deck.gl with view-dependent level of detail.",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
   "packageManager": "pnpm@12.21.0",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/copc/laz-perf-wasm.gen.js src/copc/laz-perf-wasm.gen.d.ts dist/copc/",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p examples/tsconfig.json",
@@ -19,7 +29,8 @@
     "format:check": "prettier --check .",
     "load-hierarchy": "node scripts/load-hierarchy.ts",
     "decode-node": "node scripts/decode-node.ts",
-    "prepare": "node scripts/inline-wasm.ts"
+    "prepare": "node scripts/inline-wasm.ts",
+    "prepack": "pnpm build"
   },
   "devDependencies": {
     "@deck.gl/core": "9.4.2",
@@ -43,5 +54,9 @@
     "copc": "0.0.9",
     "laz-perf": "0.0.7",
     "proj4": "^2.23.0"
+  },
+  "peerDependencies": {
+    "@deck.gl/core": "^9.4.0",
+    "@deck.gl/layers": "^9.4.0"
   }
 }

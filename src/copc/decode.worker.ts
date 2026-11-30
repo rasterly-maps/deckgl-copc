@@ -7,7 +7,7 @@ import { createLazPerf } from 'laz-perf/lib/worker/index.js';
 import { decodeNode } from './decode.ts';
 import type { DecodedNode } from './decode.ts';
 import type { HierarchyNode } from './hierarchy.ts';
-import { LAZ_PERF_WASM_BASE64 } from './laz-perf-wasm.gen.ts';
+import { LAZ_PERF_WASM_BASE64 } from './laz-perf-wasm.gen.js';
 
 const wasmBinary = Uint8Array.from(atob(LAZ_PERF_WASM_BASE64), (c) => c.charCodeAt(0)).buffer;
 const lazPerf = createLazPerf({ wasmBinary });
