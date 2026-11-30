@@ -4,6 +4,8 @@
   "description": "Stream Cloud-Optimized Point Clouds (COPC) into deck.gl with view-dependent level of detail.",
   "license": "MIT",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -27,12 +29,14 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check:package": "attw --pack . --ignore-rules cjs-resolves-to-esm && publint",
     "load-hierarchy": "node scripts/load-hierarchy.ts",
     "decode-node": "node scripts/decode-node.ts",
     "prepare": "node scripts/inline-wasm.ts",
     "prepack": "pnpm build"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@deck.gl/core": "9.4.2",
     "@deck.gl/layers": "9.4.2",
     "@deck.gl/maplibre": "9.4.2",
@@ -43,6 +47,7 @@
     "globals": "^17.14.0",
     "maplibre-gl": "6.19.0",
     "prettier": "^3.10.1",
+    "publint": "0.3.25",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "8.4.0",
