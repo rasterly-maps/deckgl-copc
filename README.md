@@ -74,6 +74,6 @@ pnpm test          # Vitest
 pnpm typecheck     # tsc
 pnpm lint          # ESLint
 pnpm format:check  # Prettier
-pnpm build         # dist/, compiled with tsc
+pnpm build         # dist/: tsc, and the worker bundled with rolldown
 pnpm check:package # publint and attw on the packed package
 ```

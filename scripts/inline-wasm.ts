@@ -1,7 +1,7 @@
 // Writes laz-perf's WASM binary as base64 to src/copc/laz-perf-wasm.gen.js (with its .d.ts), for
 // the decode worker, so apps don't have to serve the .wasm file. Runs on `pnpm install` (`prepare`).
-// JavaScript rather than TypeScript, so tsc doesn't give it a source map that repeats the string;
-// the build copies both files into dist/.
+// JavaScript rather than TypeScript, so that tsc, which compiles all of src/, leaves it to the
+// worker bundle.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const wasmPath = new URL('../node_modules/laz-perf/lib/worker/laz-perf.wasm', import.meta.url);

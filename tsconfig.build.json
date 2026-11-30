@@ -1,5 +1,6 @@
 {
-  // Builds src/ file by file into dist/. Relative `.ts` imports become `.js`.
+  // Builds src/ file by file into dist/. Relative `.ts` imports become `.js`. The worker is bundled
+  // separately, with its dependencies, by the `build` script.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
@@ -11,5 +12,5 @@
     "sourceMap": true,
     "inlineSources": true
   },
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/copc/decode.worker.ts"]
 }

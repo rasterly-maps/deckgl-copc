@@ -3,8 +3,12 @@ import type { Remote } from 'comlink';
 import type { Copc } from 'copc';
 
 import type { DecodedNode } from './decode.ts';
-import type { DecodeWorker } from './decode.worker.ts';
 import type { HierarchyNode } from './hierarchy.ts';
+
+/** What `decode.worker.ts` exposes. Declared here, as the build bundles the worker separately. */
+export interface DecodeWorker {
+  decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<DecodedNode>;
+}
 
 // One core stays free for the main thread. The loader runs at most 6 requests anyway.
 const WORKER_COUNT = Math.max(1, Math.min(navigator.hardwareConcurrency - 1, 4));
