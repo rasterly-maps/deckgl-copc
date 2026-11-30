@@ -17,9 +17,6 @@
   ],
   "sideEffects": false,
   "packageManager": "pnpm@12.21.0",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && rolldown src/copc/decode.worker.ts --file dist/copc/decode.worker.js --platform browser",
     "test": "vitest run",
