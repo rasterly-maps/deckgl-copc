@@ -17,7 +17,6 @@ The example opens Autzen on a MapLibre map, with a panel for every prop. Open an
 
 ```ts
 import { MapLibreOverlay } from '@deck.gl/maplibre';
-import lazPerfWasmUrl from 'laz-perf/lib/web/laz-perf.wasm?url';
 import { CopcLayer } from 'deckgl-copc';
 
 const overlay = new MapLibreOverlay({ interleaved: true });
@@ -27,7 +26,6 @@ overlay.setProps({
     new CopcLayer({
       id: 'copc',
       url: 'https://s3.amazonaws.com/hobu-lidar/autzen-classified.copc.laz',
-      lazPerfWasmUrl,
       elevationOffset: -124,
       onLoad: ({ bounds }) => map.fitBounds(bounds),
     }),
@@ -40,7 +38,6 @@ overlay.setProps({
 | Prop                  | Default           | Description                                                           |
 | --------------------- | ----------------- | --------------------------------------------------------------------- |
 | `url`                 |                   | The COPC file. The server must support range requests and CORS.       |
-| `lazPerfWasmUrl`      |                   | Where laz-perf's `.wasm` file is served.                              |
 | `colorBy`             | `{ type: 'rgb' }` | How to color points: see below.                                       |
 | `pointSize`           | `2`               | Point radius in pixels.                                               |
 | `pointBudget`         | `1_000_000`       | The most points drawn at once.                                        |

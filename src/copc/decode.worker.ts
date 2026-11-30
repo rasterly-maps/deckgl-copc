@@ -3,22 +3,17 @@ import { expose, transfer } from 'comlink';
 import type { Copc } from 'copc';
 // The default (web) build refuses to run in a worker.
 import { createLazPerf } from 'laz-perf/lib/worker/index.js';
-import type { LazPerf } from 'laz-perf';
 
 import { decodeNode } from './decode.ts';
 import type { DecodedNode } from './decode.ts';
 import type { HierarchyNode } from './hierarchy.ts';
+import { LAZ_PERF_WASM_BASE64 } from './laz-perf-wasm.gen.ts';
 
-let lazPerf: Promise<LazPerf> | undefined;
+const wasmBinary = Uint8Array.from(atob(LAZ_PERF_WASM_BASE64), (c) => c.charCodeAt(0)).buffer;
+const lazPerf = createLazPerf({ wasmBinary });
 
 const decodeWorker = {
-  async decode(
-    lazPerfWasmUrl: string,
-    copc: Copc,
-    node: HierarchyNode,
-    compressed: Uint8Array,
-  ): Promise<DecodedNode> {
-    lazPerf ??= createLazPerf({ locateFile: () => lazPerfWasmUrl });
+  async decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<DecodedNode> {
     const decoded = await decodeNode(copc, node, compressed, await lazPerf);
     // Moved to the main thread, not copied.
     const { positions, colors, intensities, classifications } = decoded;

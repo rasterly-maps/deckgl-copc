@@ -17,11 +17,9 @@ interface PoolWorker {
 
 /** Decodes nodes in web workers, each in the least busy one. */
 export class DecodePool {
-  private readonly _lazPerfWasmUrl: string;
   private readonly _workers: PoolWorker[];
 
-  constructor(lazPerfWasmUrl: string) {
-    this._lazPerfWasmUrl = lazPerfWasmUrl;
+  constructor() {
     this._workers = Array.from({ length: WORKER_COUNT }, () => {
       const worker = new Worker(new URL('./decode.worker.ts', import.meta.url), {
         type: 'module',
@@ -34,7 +32,7 @@ export class DecodePool {
     const poolWorker = this._workers.reduce((a, b) => (b.decodingCount < a.decodingCount ? b : a));
     poolWorker.decodingCount++;
     try {
-      return await poolWorker.remote.decode(this._lazPerfWasmUrl, copc, node, compressed);
+      return await poolWorker.remote.decode(copc, node, compressed);
     } finally {
       poolWorker.decodingCount--;
     }

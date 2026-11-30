@@ -6,3 +6,4 @@ coverage/
 *.local
 
 deckgl-copc implementation plan.md
+src/copc/laz-perf-wasm.gen.ts

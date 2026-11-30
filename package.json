@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "load-hierarchy": "node scripts/load-hierarchy.ts",
-    "decode-node": "node scripts/decode-node.ts"
+    "decode-node": "node scripts/decode-node.ts",
+    "prepare": "node scripts/inline-wasm.ts"
   },
   "devDependencies": {
     "@deck.gl/core": "9.4.2",

@@ -1,3 +1,4 @@
 dist/
 coverage/
 pnpm-lock.yaml
+src/copc/laz-perf-wasm.gen.ts

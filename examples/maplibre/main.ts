@@ -1,7 +1,6 @@
 // Streams a COPC file with CopcLayer on a MapLibre map, with a panel for each of the layer's props
 // and a tooltip for the point under the pointer. Another file with ?url=.
 import { MapLibreOverlay } from '@deck.gl/maplibre';
-import lazPerfWasmUrl from 'laz-perf/lib/web/laz-perf.wasm?url';
 import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -45,7 +44,6 @@ function render() {
   const layer = new CopcLayer({
     id: 'copc',
     url: url.value,
-    lazPerfWasmUrl,
     onLoad: ({ bounds, elevationRange }) => {
       map.fitBounds(bounds, { padding: 40, animate: false });
       // Lower a file that floats above the map, which has no terrain. Don't raise one that goes

@@ -37,7 +37,6 @@ export type LngLatBounds = [[number, number], [number, number]]; // [[west, sout
 
 interface _CopcLayerProps {
   url: string;
-  lazPerfWasmUrl: string;
   onLoad?: ((info: { bounds: LngLatBounds; elevationRange: [number, number] }) => void) | null;
   onSelect?: ((info: { keys: NodeKey[]; pointCount: number; loadedCount: number }) => void) | null;
   showNodeBoxes?: boolean;
@@ -108,7 +107,7 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
       this.state.file?.keyToNodeGeometry.clear();
     }
     if (props.url !== oldProps.url) {
-      this._open(props.url, props.lazPerfWasmUrl);
+      this._open(props.url);
     } else if (
       changeFlags.viewportChanged ||
       props.elevationOffset !== oldProps.elevationOffset ||
@@ -125,13 +124,13 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
     super.finalizeState(context);
   }
 
-  private _open(url: string, lazPerfWasmUrl: string): void {
+  private _open(url: string): void {
     this._close();
     const abortController = new AbortController();
     this.setState({ abortController });
     const { signal } = abortController;
 
-    openFile(url, lazPerfWasmUrl, signal, () => this._currentLayer(signal)?._selectNodes()).then(
+    openFile(url, signal, () => this._currentLayer(signal)?._selectNodes()).then(
       (file) => {
         const layer = this._currentLayer(signal);
         if (layer === null) {
@@ -341,7 +340,6 @@ export class CopcLayer extends CompositeLayer<Required<_CopcLayerProps>> {
 
 async function openFile(
   url: string,
-  lazPerfWasmUrl: string,
   signal: AbortSignal,
   onNodeLoaded: () => void,
 ): Promise<OpenFile> {
@@ -353,7 +351,7 @@ async function openFile(
 
   const crs = createCrs(copc.wkt);
   const hierarchy = await Hierarchy.load(url, copc.info.rootHierarchyPage);
-  const decodePool = new DecodePool(lazPerfWasmUrl);
+  const decodePool = new DecodePool();
   // `_selectNodes` sets `maxLoadedPoints` before every request.
   const loader = new Loader<LoadedNode>(
     (key) => loadNode(url, copc, crs, hierarchy, decodePool, key),
