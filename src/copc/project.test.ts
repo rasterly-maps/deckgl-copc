@@ -10,7 +10,11 @@ const AUTZEN_WKT =
 const SOFI_WKT =
   'COMPD_CS["WGS 84 / UTM zone 11N",PROJCS["WGS 84 / UTM zone 11N",GEOGCS["WGS 84 / UTM zone 11N",DATUM["WGS84",SPHEROID["WGS84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["Degree",0.0174532925199433,AUTHORITY["EPSG","9102"]],AUTHORITY["EPSG","32611"]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",-117],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["Meter",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH],AUTHORITY["EPSG","32611"]],VERT_CS["Ellipsoidal Heights",VERT_DATUM["Ellipsoidal Heights",2002,AUTHORITY["EPSG","0"]],UNIT["Meter",1,AUTHORITY["EPSG","9001"]],AXIS["ellipsoidal height",UP]]]';
 
-const US_SURVEY_FOOT = 0.304800609601219; // Autzen's heights
+// UTM zone 11N in metres, with heights in US survey feet.
+const UTM_FT_US_WKT2 =
+  'COMPOUNDCRS["NAD83(2011) / UTM zone 11N + NAVD88 height (ftUS)",PROJCRS["NAD83(2011) / UTM zone 11N",BASEGEOGCRS["NAD83(2011)",DATUM["NAD83 (National Spatial Reference System 2011)",ELLIPSOID["GRS 1980",6378137,298.257222101,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433]]],CONVERSION["UTM zone 11N",METHOD["Transverse Mercator",ID["EPSG",9807]],PARAMETER["Latitude of natural origin",0,ANGLEUNIT["degree",0.0174532925199433]],PARAMETER["Longitude of natural origin",-117,ANGLEUNIT["degree",0.0174532925199433]],PARAMETER["Scale factor at natural origin",0.9996,SCALEUNIT["unity",1]],PARAMETER["False easting",500000,LENGTHUNIT["metre",1]],PARAMETER["False northing",0,LENGTHUNIT["metre",1]]],CS[Cartesian,2],AXIS["easting",east,ORDER[1],LENGTHUNIT["metre",1]],AXIS["northing",north,ORDER[2],LENGTHUNIT["metre",1]]],VERTCRS["NAVD88 height (ftUS)",VDATUM["North American Vertical Datum 1988"],CS[vertical,1],AXIS["gravity-related height (H)",up,LENGTHUNIT["US survey foot",0.304800609601219]]]]';
+
+const US_SURVEY_FOOT = 0.304800609601219;
 
 describe('createCrs', () => {
   test('Autzen: Lambert conformal conic in feet', () => {
@@ -36,6 +40,12 @@ describe('createCrs', () => {
   test('heights in the horizontal unit without a vertical CRS', () => {
     const projcs = AUTZEN_WKT.slice(AUTZEN_WKT.indexOf('PROJCS'), AUTZEN_WKT.indexOf(',VERT_CS'));
     expect(createCrs(projcs).metersPerZUnit).toBe(0.3048);
+  });
+
+  test('heights from a WKT2 vertical CRS, which proj4 drops', () => {
+    const crs = createCrs(UTM_FT_US_WKT2);
+    expect(crs.metersPerUnit).toBe(1);
+    expect(crs.metersPerZUnit).toBe(US_SURVEY_FOOT);
   });
 });
 
