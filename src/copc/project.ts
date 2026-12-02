@@ -12,20 +12,31 @@ export interface Crs {
   metersPerZUnit: number;
 }
 
+const METERS_PER_DEGREE_AT_EQUATOR = 111_320;
+
 export function createCrs(wkt: string): Crs {
   const converter = proj4(wkt, 'EPSG:4326');
   // proj4 sets to_meter from the WKT's UNIT, and keeps a compound CRS's VERT_CS (WKT1 only), but
   // its Projection type declares neither.
   const projection = new proj4.Proj(wkt) as {
+    projName?: unknown;
     to_meter?: unknown;
     VERT_CS?: { UNIT?: { convert?: unknown } };
   };
-  const metersPerUnit = typeof projection.to_meter === 'number' ? projection.to_meter : 1;
+  // Degrees aren't a length, and proj4's to_meter for them differs between WKT1 and WKT2. Spacing
+  // only needs a rough figure, so take a degree as length at equator.
+  const isLongLat = projection.projName === 'longlat';
+  const metersPerUnit = isLongLat
+    ? METERS_PER_DEGREE_AT_EQUATOR
+    : typeof projection.to_meter === 'number'
+      ? projection.to_meter
+      : 1;
 
   const isWkt2 = /^\s*\w+CRS\[/i.test(wkt); // WKT1 uses CS, WKT2 uses MRS
   const verticalUnit = isWkt2 ? getWkt2VerticalUnit(wkt) : projection.VERT_CS?.UNIT?.convert;
-  // fallback to horizontal units
-  const metersPerZUnit = typeof verticalUnit === 'number' ? verticalUnit : metersPerUnit;
+  // Without a vertical CRS, heights are in the horizontal unit, or in metres for degrees.
+  const metersPerZUnit =
+    typeof verticalUnit === 'number' ? verticalUnit : isLongLat ? 1 : metersPerUnit;
   return {
     toLngLat: (x, y) => converter.forward<[number, number]>([x, y]),
     metersPerUnit,

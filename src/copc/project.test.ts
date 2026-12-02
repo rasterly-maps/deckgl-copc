@@ -14,6 +14,19 @@ const SOFI_WKT =
 const UTM_FT_US_WKT2 =
   'COMPOUNDCRS["NAD83(2011) / UTM zone 11N + NAVD88 height (ftUS)",PROJCRS["NAD83(2011) / UTM zone 11N",BASEGEOGCRS["NAD83(2011)",DATUM["NAD83 (National Spatial Reference System 2011)",ELLIPSOID["GRS 1980",6378137,298.257222101,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433]]],CONVERSION["UTM zone 11N",METHOD["Transverse Mercator",ID["EPSG",9807]],PARAMETER["Latitude of natural origin",0,ANGLEUNIT["degree",0.0174532925199433]],PARAMETER["Longitude of natural origin",-117,ANGLEUNIT["degree",0.0174532925199433]],PARAMETER["Scale factor at natural origin",0.9996,SCALEUNIT["unity",1]],PARAMETER["False easting",500000,LENGTHUNIT["metre",1]],PARAMETER["False northing",0,LENGTHUNIT["metre",1]]],CS[Cartesian,2],AXIS["easting",east,ORDER[1],LENGTHUNIT["metre",1]],AXIS["northing",north,ORDER[2],LENGTHUNIT["metre",1]]],VERTCRS["NAVD88 height (ftUS)",VDATUM["North American Vertical Datum 1988"],CS[vertical,1],AXIS["gravity-related height (H)",up,LENGTHUNIT["US survey foot",0.304800609601219]]]]';
 
+// WGS 84 longitude and latitude in degrees, with no vertical CRS, in WKT1 and WKT2 (3D, heights in
+// metres).
+const WGS84_WKT1 =
+  'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4326"]]';
+const WGS84_3D_WKT2 =
+  'GEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433]],CS[ellipsoidal,3],AXIS["geodetic latitude (Lat)",north,ORDER[1],ANGLEUNIT["degree",0.0174532925199433]],AXIS["geodetic longitude (Lon)",east,ORDER[2],ANGLEUNIT["degree",0.0174532925199433]],AXIS["ellipsoidal height (h)",up,ORDER[3],LENGTHUNIT["metre",1]],ID["EPSG",4979]]';
+
+// NAD83 longitude and latitude in degrees, with NAVD88 heights in US survey feet.
+const NAD83_FT_US_WKT1 =
+  'COMPD_CS["NAD83 + NAVD88 height (ftUS)",GEOGCS["NAD83",DATUM["North_American_Datum_1983",SPHEROID["GRS 1980",6378137,298.257222101,AUTHORITY["EPSG","7019"]],AUTHORITY["EPSG","6269"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4269"]],VERT_CS["NAVD88 height (ftUS)",VERT_DATUM["North American Vertical Datum 1988",2005,AUTHORITY["EPSG","5103"]],UNIT["US survey foot",0.304800609601219,AUTHORITY["EPSG","9003"]],AXIS["Gravity-related height",UP],AUTHORITY["EPSG","6360"]]]';
+const NAD83_FT_US_WKT2 =
+  'COMPOUNDCRS["NAD83 + NAVD88 height (ftUS)",GEOGCRS["NAD83",DATUM["North American Datum 1983",ELLIPSOID["GRS 1980",6378137,298.257222101,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433]],CS[ellipsoidal,2],AXIS["geodetic latitude (Lat)",north,ORDER[1],ANGLEUNIT["degree",0.0174532925199433]],AXIS["geodetic longitude (Lon)",east,ORDER[2],ANGLEUNIT["degree",0.0174532925199433]]],VERTCRS["NAVD88 height (ftUS)",VDATUM["North American Vertical Datum 1988"],CS[vertical,1],AXIS["gravity-related height (H)",up,LENGTHUNIT["US survey foot",0.304800609601219]]]]';
+
 const US_SURVEY_FOOT = 0.304800609601219;
 
 describe('createCrs', () => {
@@ -45,6 +58,31 @@ describe('createCrs', () => {
   test('heights from a WKT2 vertical CRS, which proj4 drops', () => {
     const crs = createCrs(UTM_FT_US_WKT2);
     expect(crs.metersPerUnit).toBe(1);
+    expect(crs.metersPerZUnit).toBe(US_SURVEY_FOOT);
+  });
+
+  // Spacing in degrees needs metres per degree (about 111 km), and heights are in metres, not in
+  // the horizontal unit.
+  test.each([
+    ['WKT1', WGS84_WKT1],
+    ['WKT2', WGS84_3D_WKT2],
+  ])('longitude and latitude in degrees (%s)', (_, wkt) => {
+    const crs = createCrs(wkt);
+    const [lng, lat] = crs.toLngLat(-122.68, 45.52);
+
+    expect(lng).toBeCloseTo(-122.68, 9);
+    expect(lat).toBeCloseTo(45.52, 9);
+    expect(crs.metersPerUnit).toBeCloseTo(111_320, -3); // within 500 m
+    expect(crs.metersPerZUnit).toBe(1);
+  });
+
+  test.each([
+    ['WKT1', NAD83_FT_US_WKT1],
+    ['WKT2', NAD83_FT_US_WKT2],
+  ])('longitude and latitude in degrees, heights from the vertical CRS (%s)', (_, wkt) => {
+    const crs = createCrs(wkt);
+
+    expect(crs.metersPerUnit).toBeCloseTo(111_320, -3);
     expect(crs.metersPerZUnit).toBe(US_SURVEY_FOOT);
   });
 });
