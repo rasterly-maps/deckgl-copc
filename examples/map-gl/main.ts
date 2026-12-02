@@ -1,21 +1,24 @@
-// Streams a COPC file with CopcLayer on a MapLibre map, with a panel for each of the layer's props
-// and a tooltip for the point under the pointer. The file comes from ?url=.
-import { MapLibreOverlay } from '@deck.gl/maplibre';
-import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import 'maplibre-gl/dist/maplibre-gl.css';
+// Streams a COPC file with CopcLayer on a MapLibre or Mapbox map, with a panel for each of the
+// layer's props and a tooltip for the point under the pointer. The file comes from ?url=, the map
+// from ?map= (maplibre, the default, or mapbox).
+import type { Layer, PickingInfo } from '@deck.gl/core';
 
 import { CopcLayer } from '../../src/index.ts';
-import type { ColorBy, PickedPoint } from '../../src/index.ts';
+import type { ColorBy, LngLatBounds, PickedPoint } from '../../src/index.ts';
 
-setWorkerUrl(maplibreWorkerUrl);
+export interface MapHost {
+  fitBounds: (bounds: LngLatBounds) => void;
+  setLayers: (layers: Layer[]) => void;
+}
 
-const map = new MapLibreMap({
-  container: 'map',
-  style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-  center: [0, 0],
-  zoom: 1,
-  maxPitch: 80,
+const params = new URLSearchParams(location.search);
+const url = params.get('url');
+
+const mapSelect = document.getElementById('map-select') as HTMLSelectElement;
+mapSelect.value = params.get('map') === 'mapbox' ? 'mapbox' : 'maplibre';
+mapSelect.addEventListener('input', () => {
+  params.set('map', mapSelect.value);
+  location.search = params.toString();
 });
 
 const stats = document.getElementById('stats') as HTMLDivElement;
@@ -28,15 +31,21 @@ const elevationOffset = document.getElementById('elevation-offset') as HTMLInput
 const showNodeBoxes = document.getElementById('show-node-boxes') as HTMLInputElement;
 const pickable = document.getElementById('pickable') as HTMLInputElement;
 
-const url = new URLSearchParams(location.search).get('url');
-
-const overlay = new MapLibreOverlay({
-  interleaved: true,
-  getTooltip: ({ object }: { object?: PickedPoint }) => (object ? describePoint(object) : null),
-});
-map.addControl(overlay);
+// Only the chosen map's library loads.
+const { createMap } =
+  mapSelect.value === 'mapbox' ? await import('./mapbox.ts') : await import('./maplibre.ts');
+let host: MapHost | undefined;
+try {
+  host = createMap(({ object }: PickingInfo<PickedPoint>) =>
+    object ? describePoint(object) : null,
+  );
+} catch (error) {
+  stats.textContent = (error as Error).message;
+}
 
 function render() {
+  if (host === undefined) return;
+  const { fitBounds, setLayers } = host;
   if (url === null) {
     stats.textContent = 'Add ?url=<COPC URL> to the address to open a file.';
     return;
@@ -45,7 +54,7 @@ function render() {
     id: 'copc',
     url,
     onLoad: ({ bounds, elevationRange }) => {
-      map.fitBounds(bounds, { padding: 40, animate: false });
+      fitBounds(bounds);
       // Lower a file that floats above the map, which has no terrain. Don't raise one that goes
       // below 0: that can be a few outliers.
       elevationOffset.value = String(Math.round(-Math.max(elevationRange[0], 0)));
@@ -70,7 +79,7 @@ function render() {
       return true;
     },
   });
-  overlay.setProps({ layers: [layer] });
+  setLayers([layer]);
 }
 
 colorBy.addEventListener('input', render);

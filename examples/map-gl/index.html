@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>deckgl-copc: MapLibre</title>
+    <title>deckgl-copc</title>
     <style>
       html,
       body,
@@ -32,6 +32,13 @@
     <div id="map"></div>
     <div id="panel">
       <div id="stats"></div>
+      <label>
+        Map
+        <select id="map-select">
+          <option value="maplibre">MapLibre</option>
+          <option value="mapbox">Mapbox</option>
+        </select>
+      </label>
       <label>
         Color
         <select id="color-by">

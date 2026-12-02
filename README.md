@@ -17,7 +17,7 @@ pnpm install
 pnpm dev
 ```
 
-Then open `http://localhost:5173/?url=<COPC URL>`: the example streams that file onto a MapLibre map, with a panel for every prop. The server must support range requests and CORS.
+Then open `http://localhost:5173/?url=<COPC URL>`: the map-gl example (`examples/map-gl`) streams that file onto a map, with a panel for every prop. The server must support range requests and CORS. To use Mapbox, set access token as `VITE_MAPBOX_TOKEN` in `examples/map-gl/.env.local`.
 
 ## Usage
 
@@ -74,7 +74,7 @@ Requires Node 22 and pnpm (`corepack enable`).
 
 ```sh
 pnpm install
-pnpm dev           # the MapLibre example
+pnpm dev           # the map-gl example: ?map=mapbox needs VITE_MAPBOX_TOKEN in examples/map-gl/.env.local
 pnpm test          # Vitest
 pnpm typecheck     # tsc
 pnpm lint          # ESLint
