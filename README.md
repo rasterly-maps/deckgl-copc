@@ -40,17 +40,17 @@ overlay.setProps({
 
 ## Props
 
-| Prop                  | Default           | Description                                                           |
-| --------------------- | ----------------- | --------------------------------------------------------------------- |
-| `url`                 |                   | The COPC file. The server must support range requests and CORS.       |
-| `colorBy`             | `{ type: 'rgb' }` | How to color points: see below.                                       |
-| `pointSize`           | `2`               | Point radius in pixels.                                               |
-| `pointBudget`         | `1_000_000`       | The most points drawn at once.                                        |
-| `maxScreenSpaceError` | `2 × pointSize`   | Load more detail while points are further apart than this, in pixels. |
-| `elevationOffset`     | `0`               | Metres added to every height.                                         |
-| `showNodeBoxes`       | `false`           | Draw the boxes of the selected nodes.                                 |
-| `onLoad`              |                   | Called with `{ bounds, elevationRange }` once the file is open.       |
-| `onSelect`            |                   | Called with `{ keys, pointCount, loadedCount }` after each selection. |
+| Prop                  | Default           | Description                                                                                       |
+| --------------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| `url`                 |                   | The COPC file, absolute or relative to the page. The server must support range requests and CORS. |
+| `colorBy`             | `{ type: 'rgb' }` | How to color points: see below.                                                                   |
+| `pointSize`           | `2`               | Point radius in pixels.                                                                           |
+| `pointBudget`         | `1_000_000`       | The most points drawn at once.                                                                    |
+| `maxScreenSpaceError` | `2 × pointSize`   | Load more detail while points are further apart than this, in pixels.                             |
+| `elevationOffset`     | `0`               | Metres added to every height.                                                                     |
+| `showNodeBoxes`       | `false`           | Draw the boxes of the selected nodes.                                                             |
+| `onLoad`              |                   | Called with `{ bounds, elevationRange }` once the file is open.                                   |
+| `onSelect`            |                   | Called with `{ keys, pointCount, loadedCount }` after each selection.                             |
 
 `colorBy` is `{ type: 'rgb' | 'elevation' | 'intensity' | 'classification' }`. Elevation colors run between two `percentiles` of the root node's elevations, a sample of the whole file (by default 1 and 99, so outliers don't stretch them); classification takes `colors` by class. RGB falls back to elevation.
 

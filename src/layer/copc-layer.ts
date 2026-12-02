@@ -343,6 +343,7 @@ async function openFile(
   signal: AbortSignal,
   onNodeLoaded: () => void,
 ): Promise<OpenFile> {
+  url = new URL(url, document.baseURI).href;
   const copc = await Copc.create(url);
   signal.throwIfAborted();
   if (copc.wkt === undefined) {
