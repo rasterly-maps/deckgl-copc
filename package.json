@@ -1,6 +1,6 @@
 {
   "name": "deckgl-copc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Stream Cloud-Optimized Point Clouds (COPC) into deck.gl with view-dependent level of detail.",
   "license": "MIT",
   "repository": {
