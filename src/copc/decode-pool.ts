@@ -10,9 +10,6 @@ export interface DecodeWorker {
   decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<DecodedNode>;
 }
 
-// One core stays free for the main thread. The loader runs at most 6 requests anyway.
-const WORKER_COUNT = Math.max(1, Math.min(navigator.hardwareConcurrency - 1, 4));
-
 interface PoolWorker {
   worker: Worker;
   remote: Remote<DecodeWorker>;
@@ -24,7 +21,10 @@ export class DecodePool {
   private readonly _workers: PoolWorker[];
 
   constructor() {
-    this._workers = Array.from({ length: WORKER_COUNT }, () => {
+    // One core stays free for the main thread. The loader runs at most 6 requests anyway. Read here
+    // rather than on import, so that importing the package works without `navigator` (Node 20).
+    const workerCount = Math.max(1, Math.min(navigator.hardwareConcurrency - 1, 4));
+    this._workers = Array.from({ length: workerCount }, () => {
       const worker = new Worker(new URL('./decode.worker.js', import.meta.url), {
         type: 'module',
       });
