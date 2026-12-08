@@ -4,6 +4,14 @@ Stream [Cloud-Optimized Point Clouds](https://copc.io) (COPC) into [deck.gl](htt
 
 Early days: the API may change between 0.x versions.
 
+## Demo
+
+**Try it out in the [COPC viewer](https://rasterly.com/copc-viewer).**
+
+<img src="docs/sofi.jpg" alt="SoFi Stadium as a point cloud, colored by elevation" width="800">
+
+_SoFi Stadium, Inglewood, California. Lidar from the US Army Corps of Engineers, colored by elevation._
+
 ## Install
 
 ```sh
