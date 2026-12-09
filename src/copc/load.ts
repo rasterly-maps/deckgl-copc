@@ -2,8 +2,6 @@ import { Copc } from 'copc';
 
 import type { DecodePool } from './decode-pool.ts';
 import type { Hierarchy, NodeKey } from './hierarchy.ts';
-import { projectPositions } from './project.ts';
-import type { Crs } from './project.ts';
 
 /** A node's points, ready to draw. Elevation is `origin[2]` plus the z offset, in metres. */
 export interface LoadedNode {
@@ -15,11 +13,10 @@ export interface LoadedNode {
   classifications: Uint8Array;
 }
 
-/** Fetches a node's points, decodes them in a worker and projects them. */
+/** Fetches a node's points, and decodes and projects them in a worker. */
 export async function loadNode(
   url: string,
   copc: Copc,
-  crs: Crs,
   hierarchy: Hierarchy,
   decodePool: DecodePool,
   key: NodeKey,
@@ -30,9 +27,8 @@ export async function loadNode(
   }
 
   const compressed = await Copc.loadCompressedPointDataBuffer(url, node);
-  const decoded = await decodePool.decode(copc, node, compressed);
-  const { pointCount, positions, colors, intensities, classifications } = decoded;
-  const { origin, offsets } = projectPositions(crs, positions);
+  const projected = await decodePool.decode(copc, node, compressed);
+  const { pointCount, origin, offsets, colors, intensities, classifications } = projected;
   const rgb = colors === null ? null : Uint8ClampedArray.from(colors, (value) => value >> 8);
 
   return { pointCount, origin, offsets, rgb, intensities, classifications };

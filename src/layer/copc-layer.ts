@@ -355,7 +355,7 @@ async function openFile(
   const decodePool = new DecodePool();
   // `_selectNodes` sets `maxLoadedPoints` before every request.
   const loader = new Loader<LoadedNode>(
-    (key) => loadNode(url, copc, crs, hierarchy, decodePool, key),
+    (key) => loadNode(url, copc, hierarchy, decodePool, key),
     onNodeLoaded,
     Infinity,
   );

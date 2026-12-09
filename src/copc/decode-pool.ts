@@ -4,10 +4,14 @@ import type { Copc } from 'copc';
 
 import type { DecodedNode } from './decode.ts';
 import type { HierarchyNode } from './hierarchy.ts';
+import type { ProjectedPositions } from './project.ts';
+
+/** A node's points, decoded and projected. */
+export interface ProjectedNode extends Omit<DecodedNode, 'positions'>, ProjectedPositions {}
 
 /** What `decode.worker.ts` exposes. Declared here, as the build bundles the worker separately. */
 export interface DecodeWorker {
-  decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<DecodedNode>;
+  decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<ProjectedNode>;
 }
 
 interface PoolWorker {
@@ -16,7 +20,7 @@ interface PoolWorker {
   decodingCount: number;
 }
 
-/** Decodes nodes in web workers, each in the least busy one. */
+/** Decodes and projects nodes in web workers, each in the least busy one. */
 export class DecodePool {
   private readonly _workers: PoolWorker[];
 
@@ -32,7 +36,7 @@ export class DecodePool {
     });
   }
 
-  async decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<DecodedNode> {
+  async decode(copc: Copc, node: HierarchyNode, compressed: Uint8Array): Promise<ProjectedNode> {
     const poolWorker = this._workers.reduce((a, b) => (b.decodingCount < a.decodingCount ? b : a));
     poolWorker.decodingCount++;
     try {
