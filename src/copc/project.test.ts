@@ -109,11 +109,12 @@ describe('projectPositions', () => {
     }
   });
 
-  test('origin is the centre of the bounding box', () => {
-    const { origin } = projectPositions(crs, positions);
-    const [lng, lat] = crs.toLngLat((635577.79 + 639003.73) / 2, (848882.15 + 853537.66) / 2);
+  test('origin is the first point', () => {
+    const { origin, offsets } = projectPositions(crs, positions);
+    const [lng, lat] = crs.toLngLat(635577.79, 848882.15);
 
-    expect(origin).toEqual([lng, lat, ((406.14 + 615.26) / 2) * US_SURVEY_FOOT]);
+    expect(origin).toEqual([lng, lat, 406.14 * US_SURVEY_FOOT]);
+    expect([...offsets.subarray(0, 3)]).toEqual([0, 0, 0]);
   });
 
   test('no points', () => {

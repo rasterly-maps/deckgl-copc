@@ -58,8 +58,8 @@ export interface ProjectedPositions {
 
 /**
  * Projects a node's positions (x, y, z per point, in file units) with proj4, one point at a time.
- * The origin is the centre of the points' bounding box, so the offsets stay small enough for
- * float32.
+ * The origin is the first point. Every point is inside the node's cell, so the offsets stay small
+ * enough for float32.
  */
 export function projectPositions(crs: Crs, positions: Float64Array): ProjectedPositions {
   const offsets = new Float32Array(positions.length);
@@ -68,22 +68,12 @@ export function projectPositions(crs: Crs, positions: Float64Array): ProjectedPo
   // Callers only pass indices inside `positions`.
   const at = (i: number) => positions[i] as number;
 
-  let [minX, minY, minZ] = [Infinity, Infinity, Infinity];
-  let [maxX, maxY, maxZ] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < positions.length; i += 3) {
-    minX = Math.min(minX, at(i));
-    minY = Math.min(minY, at(i + 1));
-    minZ = Math.min(minZ, at(i + 2));
-    maxX = Math.max(maxX, at(i));
-    maxY = Math.max(maxY, at(i + 1));
-    maxZ = Math.max(maxZ, at(i + 2));
-  }
-
   const { toLngLat, metersPerZUnit } = crs;
-  const [originLng, originLat] = toLngLat((minX + maxX) / 2, (minY + maxY) / 2);
-  const originZ = ((minZ + maxZ) / 2) * metersPerZUnit;
+  const [originLng, originLat] = toLngLat(at(0), at(1));
+  const originZ = at(2) * metersPerZUnit;
 
-  for (let i = 0; i < positions.length; i += 3) {
+  // The first point's offsets are the array's zeros.
+  for (let i = 3; i < positions.length; i += 3) {
     const [lng, lat] = toLngLat(at(i), at(i + 1));
     offsets[i] = lng - originLng;
     offsets[i + 1] = lat - originLat;
